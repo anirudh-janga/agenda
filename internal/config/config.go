@@ -39,6 +39,7 @@ type Scheduler struct {
 
 type TUI struct {
 	Refresh Duration `toml:"refresh"`
+	Theme   string   `toml:"theme"`
 }
 
 // Duration is a time.Duration written as "1s" or "500ms".
@@ -74,6 +75,9 @@ timezone = "Local"
 [tui]
 # How often the terminal UI re-reads the database.
 refresh = "1s"
+# "auto" asks the terminal whether its background is light or dark. Set "light"
+# or "dark" if yours does not answer.
+theme = "auto"
 `
 
 func defaults() Config {
@@ -81,7 +85,7 @@ func defaults() Config {
 		Database:  Database{Path: "~/.local/share/agenda/agenda.db"},
 		Server:    Server{Addr: "127.0.0.1:7777"},
 		Scheduler: Scheduler{Enabled: true, Timezone: "Local"},
-		TUI:       TUI{Refresh: Duration(time.Second)},
+		TUI:       TUI{Refresh: Duration(time.Second), Theme: "auto"},
 	}
 }
 
@@ -138,6 +142,9 @@ func (c Config) validate() error {
 	}
 	if time.Duration(c.TUI.Refresh) < 100*time.Millisecond {
 		return errors.New("tui.refresh: must be at least 100ms")
+	}
+	if t := c.TUI.Theme; t != "auto" && t != "light" && t != "dark" {
+		return fmt.Errorf(`tui.theme: %q is not "auto", "light" or "dark"`, t)
 	}
 	return nil
 }

@@ -22,6 +22,8 @@ type Options struct {
 	Refresh time.Duration
 	// Addr is where the MCP server should be listening.
 	Addr string
+	// Theme is "light", "dark", or "auto" to ask the terminal.
+	Theme string
 }
 
 // Run shows the interface until the user quits.
@@ -168,7 +170,21 @@ func newApp(ctx context.Context, o Options) *app {
 	return a
 }
 
-func (a *app) Init() tea.Cmd { return tea.Batch(tea.RequestBackgroundColor, a.load(), a.tick()) }
+func (a *app) Init() tea.Cmd { return tea.Batch(a.askBackground(), a.load(), a.tick()) }
+
+// askBackground asks the terminal for its background color, unless the user
+// has already said which theme they want.
+func (a *app) askBackground() tea.Cmd {
+	switch a.Theme {
+	case "light":
+		use(lightPalette)
+		return nil
+	case "dark":
+		use(darkPalette)
+		return nil
+	}
+	return tea.RequestBackgroundColor
+}
 
 func (a *app) tick() tea.Cmd {
 	return tea.Tick(a.Refresh, func(time.Time) tea.Msg { return tickMsg{} })
@@ -235,7 +251,7 @@ func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case tea.FocusMsg:
 		// The theme may have changed while the user was elsewhere.
-		return a, tea.RequestBackgroundColor
+		return a, a.askBackground()
 	case tickMsg:
 		return a, tea.Batch(a.load(), a.tick())
 	case loadedMsg:

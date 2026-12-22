@@ -50,9 +50,8 @@ The plugin in [`plugin/`](plugin) registers the MCP server and adds a skill for 
 
 ```sh
 codex plugin marketplace add anirudh-janga/agenda
+codex plugin add agenda@agenda
 ```
-
-Then install agenda from the plugin directory.
 
 **Any other MCP client**: add `http://127.0.0.1:7777/mcp` as a Streamable HTTP server. The skills are also offered as MCP prompts. If your client reads skill folders, you can copy `plugin/skills/*` there.
 
@@ -98,6 +97,7 @@ agenda does not start agents. A routine or message waits in the inbox until its 
 | `scheduler.enabled` | `true` | Whether routines fire |
 | `scheduler.timezone` | `Local` | Default zone for new routines |
 | `tui.refresh` | `1s` | How often the UI reads the database |
+| `tui.theme` | `auto` | `light` or `dark` if your terminal does not report its background |
 
 The plugin connects to the default address without a token. If you change either, add the server to your client by hand. The server speaks plain HTTP, so put it behind TLS before exposing it to a network.
 

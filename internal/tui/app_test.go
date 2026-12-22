@@ -417,3 +417,15 @@ func TestFollowsTheTerminalBackground(t *testing.T) {
 		t.Error("a dark background did not bring the first colors back")
 	}
 }
+
+func TestThemeSettingWinsOverTheTerminal(t *testing.T) {
+	t.Cleanup(func() { use(darkPalette) })
+	h := start(t, 100, 30)
+	h.Theme = "light"
+	if h.askBackground() != nil {
+		t.Error("asked the terminal although the theme is set")
+	}
+	if accent != lightPalette.cyan {
+		t.Error("the light colors are not in use")
+	}
+}

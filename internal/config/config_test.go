@@ -59,6 +59,7 @@ func TestInvalidConfigNamesTheSetting(t *testing.T) {
 		"[scheduler]\ntimezone = \"Mars/X\"": "scheduler.timezone",
 		"[tui]\nrefresh = \"1ms\"":           "tui.refresh",
 		"[tui]\nrefresh = \"soon\"":          "tui.refresh",
+		"[tui]\ntheme = \"beige\"":           "tui.theme",
 	} {
 		_, err := Load(write(t, body))
 		if err == nil || !strings.Contains(err.Error(), want) {
