@@ -21,7 +21,7 @@ func serve(t *testing.T, token string) *httptest.Server {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(Handler(store, token, "test", slog.New(slog.DiscardHandler)))
+	srv := httptest.NewServer(Handler(Options{Store: store, Token: token, Version: "test", Timezone: "Asia/Tokyo", Log: slog.New(slog.DiscardHandler)}))
 	t.Cleanup(func() { srv.Close(); store.Close() })
 	return srv
 }
@@ -184,4 +184,24 @@ func TestHTTPGuards(t *testing.T) {
 	if got := status("/mcp", "Authorization", "Bearer secret", "Origin", "https://evil.example"); got != 403 {
 		t.Errorf("cross-origin: %d", got)
 	}
+}
+
+func TestRoutinesOverHTTP(t *testing.T) {
+	c := connect(t, serve(t, "").URL+"/mcp?agent=ann")
+	c.refused("create_routine", object{"name": "n", "schedule": "whenever", "to": "bob", "prompt": "p"}, "schedule")
+	r := c.ok("create_routine", object{"name": "standup", "schedule": "0 9 * * *", "to": "bob", "prompt": "Report"})
+	if next, _ := r["next_run"].(string); r["timezone"] != "Asia/Tokyo" || !strings.Contains(next, "T09:00:00+09:00") {
+		t.Errorf("unexpected routine %v", r)
+	}
+	id := object{"routine_id": r["id"]}
+	c.ok("run_routine", id)
+	in := c.ok("check_inbox", object{"agent": "bob"})["messages"].([]any)
+	if len(in) != 1 || in[0].(object)["subject"] != "Routine: standup" {
+		t.Errorf("unexpected inbox %v", in)
+	}
+	if r := c.ok("edit_routine", object{"routine_id": r["id"], "paused": true}); r["paused"] != true || r["next_run"] != nil {
+		t.Errorf("not paused: %v", r)
+	}
+	c.ok("delete_routine", id)
+	c.refused("run_routine", id, "no routine")
 }
