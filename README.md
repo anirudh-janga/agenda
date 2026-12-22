@@ -77,9 +77,17 @@ agenda start 12                          # story 12 with the default agent
 agenda start 13 14 15 -with claude,antigravity,codex   # one each
 ```
 
+Or press `s` in the UI, on a story, a wave or a plan:
+
+| Choose the agents | See them work |
+| --- | --- |
+| ![Starting agents](docs/screenshots/start.png) | ![Stories with open windows](docs/screenshots/windows.png) |
+
 - Each plan gets its own Rex session, with one window per story. The tab shows the story's state and finished tasks.
 - Agents start in the plan's folder. The first start uses `-folder DIR`, or the folder you are in, and agenda remembers it.
 - Each agent keeps its own permission prompts, and needs the agenda plugin or MCP server set up.
+- `o` goes to a story's window. For it to switch the Rex app itself, turn on Remote Control in its settings.
+- The UI reports its own status to Rex, so its tab shows when a story is blocked or a message waits for you.
 - `agenda serve` notices when a window closes. If the story was not finished, you get a message.
 
 Antigravity can install the plugin from a clone: `agy plugin install ./plugin`. To change how an agent starts, or to add one, edit `[launch.agents]` in the config file:
@@ -99,6 +107,8 @@ gemini = ["gemini", "-i", "{prompt}"]
 | `enter`, `E`, `C` | Open or close one, open all, close all |
 | `d` | Open the details of the selected row; `d` or `esc` closes them |
 | `f` | Show open, done, archived or all plans |
+| `s` | Start an agent on a story, or on every story that is ready in a wave or plan |
+| `o` | Go to the story's Rex window |
 | `a` `p` `u` | On plans: activate, pause, unblock a story |
 | `c` `r` `a` | On messages: compose, reply, ack |
 | `p` `x` | On routines: pause or resume, run now |

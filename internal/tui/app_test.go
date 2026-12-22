@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"encoding/base64"
 	"fmt"
 	"image/color"
 	"math"
@@ -12,7 +13,9 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/anirudh-janga/agenda/internal/config"
 	"github.com/anirudh-janga/agenda/internal/core"
+	"github.com/anirudh-janga/agenda/internal/launch"
 )
 
 // harness drives the app the way the runtime would, minus the terminal.
@@ -427,5 +430,63 @@ func TestThemeSettingWinsOverTheTerminal(t *testing.T) {
 	}
 	if accent != lightPalette.cyan {
 		t.Error("the light colors are not in use")
+	}
+}
+
+func TestStartingAgentsFromTheTree(t *testing.T) {
+	h := start(t, 120, 30)
+	dir := t.TempDir()
+	t.Setenv("FAKE_REX", dir)
+	rex, err := filepath.Abs("../launch/testdata/rex")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.Launch = launch.New(h.Store, config.Launch{Agent: "one", Max: 2, Rex: rex,
+		Agents: map[string][]string{"one": {"true", "{prompt}"}, "two": {"true", "{prompt}"}}})
+	h.create(newPlan("Alpha", "first", "second", "third"))
+
+	h.press("j", "right", "j", "s")
+	h.see("Start first", "Installed:", "one, two")
+	h.wellFormed()
+	for _, r := range dir { // the plan has no folder yet, so that field has the focus
+		h.press(string(r))
+	}
+	h.press("ctrl+s")
+	h.see("Started an agent", "one-1 · window open")
+	h.press("s")
+	h.see("already has a window")
+	h.press("o")
+	h.see("Went to the window of one-1")
+
+	// The rest of the wave: the folder is remembered, and the limit holds.
+	h.press("k", "s")
+	h.see("Opens 2 windows", dir)
+	h.press("ctrl+s")
+	h.see("started 1 of 2, then", "launch.max")
+}
+
+func TestStatusForTheTerminal(t *testing.T) {
+	h := start(t, 100, 30)
+	want := func(state, msg string) {
+		t.Helper()
+		if got, want := h.status(), "\x1b]7501;state="+state+":app=agenda:msg="+base64.StdEncoding.EncodeToString([]byte(msg))+"\x1b\\"; got != want {
+			t.Errorf("got %q, want %q (%s)", got, want, msg)
+		}
+	}
+	want("idle", "Nothing in progress")
+	h.create(newPlan("Alpha", "evil\x1b]0;title\a\nstory"))
+	b, err := h.Store.ClaimNext(t.Context(), "w", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
+	want("working:progress=0", "1 story in progress")
+	if _, err := h.Store.BlockStory(t.Context(), "w", b.Story.ID, "why?"); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
+	want("blocked:kind=question", "Blocked: "+oneLine(b.Story.Title))
+	if strings.ContainsAny(oneLine(b.Story.Title), "\x1b\a\n") {
+		t.Error("control characters reach the terminal")
 	}
 }

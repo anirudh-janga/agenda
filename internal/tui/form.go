@@ -29,6 +29,7 @@ func newForm(title, hint string, submit func([]string, string) tea.Cmd) *form {
 	styles := f.body.Styles()
 	styles.Focused.CursorLine = plain // its default assumes a dark background
 	styles.Focused.Text, styles.Blurred.Text = plain, plain
+	styles.Focused.Placeholder, styles.Blurred.Placeholder = dim, dim
 	styles.Cursor.Color = accent
 	f.body.SetStyles(styles)
 	return f

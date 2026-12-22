@@ -51,7 +51,7 @@ func newPlans() *plans { return &plans{open: map[string]bool{}} }
 
 func (p *plans) name() string { return "Plans" }
 func (p *plans) hints() string {
-	return "←→ close/open  a activate  p pause  u unblock  f show: " + planFilters[p.filter].name
+	return "s start  o window  a activate  p pause  u unblock  f show: " + planFilters[p.filter].name
 }
 
 func (p *plans) empty(a *app) string {
@@ -109,7 +109,7 @@ func (p *plans) rows(a *app) []row {
 				key := makeKey(storyKey, st.ID)
 				rows = append(rows, row{key: key, depth: 2, branch: len(st.Tasks) > 0,
 					mark: glyph(st.Status), title: style.Render(oneLine(st.Title)),
-					facts: dots(state(st.Status), oneLine(st.Assignee), tasksDone(st), oneLine(st.BlockedReason))})
+					facts: dots(state(st.Status), oneLine(st.Assignee), a.windowFact(st), tasksDone(st), oneLine(st.BlockedReason))})
 				if !a.isOpen(key) {
 					continue
 				}
@@ -172,6 +172,10 @@ func (p *plans) key(a *app, key, selected string) tea.Cmd {
 				})
 			}).open()
 		return cmd
+	case "s":
+		return a.startForm(selected)
+	case "o":
+		return a.showWindow(selected)
 	case "f":
 		p.filter = (p.filter + 1) % len(planFilters)
 		l.cursor = 0
@@ -274,7 +278,7 @@ func (p *plans) detail(a *app, key string, d *doc) {
 func (p *plans) planDetail(a *app, plan *core.Plan, d *doc) {
 	closed, total := plan.Progress()
 	d.text(bold, plan.Title)
-	d.facts(glyph(plan.Status)+" "+state(plan.Status), fmt.Sprintf("plan %d", plan.ID), oneLine(plan.Kind))
+	d.facts(glyph(plan.Status)+" "+state(plan.Status), fmt.Sprintf("plan %d", plan.ID), oneLine(plan.Kind), oneLine(plan.Folder))
 	d.facts(bar(closed, total, min(30, d.width/2)), progress(closed, total))
 	d.section("Goal", plan.Goal)
 	d.section("Context", plan.Context)
@@ -304,7 +308,7 @@ func (p *plans) waveDetail(plan *core.Plan, w *core.Wave, d *doc) {
 
 func (p *plans) storyDetail(a *app, st *core.Story, d *doc) {
 	d.text(bold, st.Title)
-	d.facts(glyph(st.Status)+" "+state(st.Status), fmt.Sprintf("story %d", st.ID), oneLine(st.Assignee), tasksDone(st))
+	d.facts(glyph(st.Status)+" "+state(st.Status), fmt.Sprintf("story %d", st.ID), oneLine(st.Assignee), a.windowFact(st), tasksDone(st))
 	if st.BlockedReason != "" {
 		d.heading("Blocked")
 		d.text(red, st.BlockedReason)
