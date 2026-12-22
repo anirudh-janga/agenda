@@ -262,7 +262,14 @@ func (s *Store) CreatePlan(ctx context.Context, actor string, n NewPlan) (*Plan,
 		if err := insertWaves(tx, id, n.Waves); err != nil {
 			return 0, err
 		}
-		return id, s.log(tx, id, 0, actor, "plan_created", "Created the plan as "+status)
+		if err := s.log(tx, id, 0, actor, "plan_created", "Created the plan as "+status); err != nil {
+			return 0, err
+		}
+		if status == PlanActive {
+			return id, s.announceWave(tx, id)
+		}
+		return id, s.notify(tx, id, 0, fmt.Sprintf("Plan %d is ready for review", id),
+			fmt.Sprintf("%s wrote %q as a draft. Nothing can be claimed until it is activated.", actor, n.Title), User)
 	})
 }
 
@@ -356,8 +363,27 @@ func (s *Store) SetPlanStatus(ctx context.Context, actor string, planID int64, s
 				status = PlanDone
 			}
 		}
-		return planID, s.setPlanStatus(tx, planID, actor, status)
+		if err := s.setPlanStatus(tx, planID, actor, status); err != nil || status != PlanActive {
+			return planID, err
+		}
+		return planID, s.announceWave(tx, planID)
 	})
+}
+
+// announceWave tells agents that a plan's current wave has stories to claim.
+func (s *Store) announceWave(tx *sql.Tx, planID int64) error {
+	p, err := loadPlan(tx, planID)
+	if err != nil {
+		return err
+	}
+	agents, err := s.recentAgents(tx)
+	if err != nil {
+		return err
+	}
+	w := p.CurrentWave()
+	closed, total := w.Progress()
+	return s.notify(tx, planID, 0, fmt.Sprintf("Wave %d %q is open", w.Position, w.Title),
+		fmt.Sprintf("Plan %d %q has %d stories left in this wave. Claim the next one if you are free.", p.ID, p.Title, total-closed), agents...)
 }
 
 func (s *Store) setPlanStatus(tx *sql.Tx, planID int64, actor, status string) error {
