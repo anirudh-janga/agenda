@@ -113,7 +113,7 @@ run for months.
 - Accept: identity comes from `?agent=name` or a tool argument
 - Accept: inbox checks can wait for a message, so loops are cheap
 - Accept: rule violations come back as tool errors an agent can act on
-- Accept: server instructions and prompts teach the protocol
+- Accept: server instructions teach the protocol
 - Post-success: a real MCP client over real HTTP completes a story
 
 ## Wave 3: Terminal UI
@@ -159,7 +159,8 @@ to use it well, whichever harness it runs in.
 - Accept: one skill per level: plan, wave, story and task, plus messages and routines
 - Accept: skills use the open `SKILL.md` format and name no particular harness
 - Accept: the MCP server is registered by the plugin
-- Accept: a harness without plugin support can still use the same files
+- Accept: a harness without plugin support can still use the same files, and any
+  MCP client can get the skills as prompts
 - Post-success: a real agent with only the plugin installed plans and finishes a story
 
 ### 5.2 Ship it
