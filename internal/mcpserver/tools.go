@@ -51,10 +51,11 @@ func add[In interface{ name() string }](s *mcp.Server, store *core.Store, log *s
 	})
 }
 
-func addTools(s *mcp.Server, store *core.Store, log *slog.Logger) {
-	addPlanTools(s, store, log)
-	addWorkTools(s, store, log)
-	addMessageTools(s, store, log)
+func addTools(s *mcp.Server, o Options) {
+	addPlanTools(s, o.Store, o.Log)
+	addWorkTools(s, o.Store, o.Log)
+	addMessageTools(s, o.Store, o.Log)
+	addRoutineTools(s, o.Store, o.Log, o.Timezone)
 }
 
 // outline is a plan without the long texts, to save the reader's context.
@@ -401,5 +402,51 @@ func addMessageTools(s *mcp.Server, store *core.Store, log *slog.Logger) {
 		func(ctx context.Context, _ string, _ listAgentsIn) (any, error) {
 			list, err := store.Agents(ctx)
 			return map[string]any{"agents": list}, err
+		})
+}
+
+type createRoutineIn struct {
+	caller
+	core.NewRoutine
+}
+
+type editRoutineIn struct {
+	caller
+	RoutineID int64 `json:"routine_id"`
+	core.RoutineEdit
+}
+
+type routineIn struct {
+	caller
+	RoutineID int64 `json:"routine_id"`
+}
+
+type listRoutinesIn struct{ caller }
+
+func addRoutineTools(s *mcp.Server, store *core.Store, log *slog.Logger, timezone string) {
+	add(s, store, log, false, "create_routine",
+		"Schedule recurring work. Each time it is due, its prompt arrives in the inbox of the agent it is for. A run is skipped while the previous one is not acked, and after downtime a missed routine runs once.",
+		func(ctx context.Context, agent string, in createRoutineIn) (any, error) {
+			if in.Timezone == "" {
+				in.Timezone = timezone
+			}
+			return store.CreateRoutine(ctx, agent, in.NewRoutine)
+		})
+	add(s, store, log, false, "edit_routine", "Change a routine, or pause and resume it.",
+		func(ctx context.Context, _ string, in editRoutineIn) (any, error) {
+			return store.EditRoutine(ctx, in.RoutineID, in.RoutineEdit)
+		})
+	add(s, store, log, false, "delete_routine", "Delete a routine and its run history. To stop it for a while, pause it with edit_routine instead.",
+		func(ctx context.Context, _ string, in routineIn) (any, error) {
+			return ok(store.DeleteRoutine(ctx, in.RoutineID))
+		})
+	add(s, store, log, true, "list_routines", "List routines with their next run and what came of the latest ones.",
+		func(ctx context.Context, _ string, _ listRoutinesIn) (any, error) {
+			list, err := store.Routines(ctx)
+			return map[string]any{"routines": list}, err
+		})
+	add(s, store, log, false, "run_routine", "Run a routine now, in addition to its schedule.",
+		func(ctx context.Context, _ string, in routineIn) (any, error) {
+			return store.RunRoutine(ctx, in.RoutineID)
 		})
 }

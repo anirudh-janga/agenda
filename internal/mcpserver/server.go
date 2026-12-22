@@ -31,31 +31,43 @@ To work, repeat:
 5. Test the result in the real world and record the post-success checks. The story is done when they pass.
 If you cannot go on, use block_story and say what you need. With nothing to claim, call check_inbox with wait_seconds.
 
+Messages titled "Routine: ..." are recurring work. Do what they say, then ack with a note on the result.
+
 To plan, use create_plan with the whole tree. Write each story for a capable worker who knows nothing about this conversation.`
 
 // agentHeader carries the caller's name from the URL to the tools.
 const agentHeader = "X-Agenda-Agent"
 
+// Options configures the server.
+type Options struct {
+	Store   *core.Store
+	Token   string // required from clients when set
+	Version string
+	// Timezone is the default for new routines.
+	Timezone string
+	Log      *slog.Logger
+}
+
 // Handler serves MCP at /mcp and a health check at /healthz. A client may name
 // itself once with /mcp?agent=NAME rather than in every call.
-func Handler(store *core.Store, token, version string, log *slog.Logger) http.Handler {
-	server := mcp.NewServer(&mcp.Implementation{Name: "agenda", Version: version},
+func Handler(o Options) http.Handler {
+	server := mcp.NewServer(&mcp.Implementation{Name: "agenda", Version: o.Version},
 		&mcp.ServerOptions{Instructions: instructions})
-	addTools(server, store, log)
+	addTools(server, o)
 
 	// Stateless, so agents that run for weeks survive a server restart.
 	streamable := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server },
-		&mcp.StreamableHTTPOptions{Stateless: true, Logger: log})
+		&mcp.StreamableHTTPOptions{Stateless: true, Logger: o.Log})
 
 	mux := http.NewServeMux()
-	mux.Handle("/mcp", authorize(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	mux.Handle("/mcp", authorize(o.Token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if name := r.URL.Query().Get("agent"); name != "" {
 			r.Header.Set(agentHeader, name)
 		}
 		streamable.ServeHTTP(w, r)
 	})))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
-		fmt.Fprintln(w, "agenda", version)
+		fmt.Fprintln(w, "agenda", o.Version)
 	})
 	// Web pages must not be able to reach a server on the user's machine.
 	return http.NewCrossOriginProtection().Handler(mux)

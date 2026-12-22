@@ -17,6 +17,7 @@ import (
 	"github.com/anirudh-janga/agenda/internal/config"
 	"github.com/anirudh-janga/agenda/internal/core"
 	"github.com/anirudh-janga/agenda/internal/mcpserver"
+	"github.com/anirudh-janga/agenda/internal/scheduler"
 	"github.com/anirudh-janga/agenda/internal/tui"
 )
 
@@ -28,7 +29,7 @@ Usage:
 With no command, agenda opens the terminal UI.
 
 Commands:
-  serve     Run the MCP server that agents connect to
+  serve     Run the MCP server that agents connect to, and the routines
   init      Write a config file with the defaults
   version   Print the version
 
@@ -130,7 +131,18 @@ func serve(ctx context.Context, configPath string) error {
 	}
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	log.Info("serving", "url", fmt.Sprintf("http://%s/mcp", l.Addr()), "database", c.Database.Path)
-	return mcpserver.Serve(ctx, l, mcpserver.Handler(store, c.Server.Token, version(), log))
+	if c.Scheduler.Enabled {
+		done := make(chan struct{})
+		defer func() { <-done }() // before the store closes
+		go func() {
+			defer close(done)
+			scheduler.Run(ctx, store, log)
+		}()
+	} else {
+		log.Warn("routines are off: scheduler.enabled is false")
+	}
+	return mcpserver.Serve(ctx, l, mcpserver.Handler(mcpserver.Options{
+		Store: store, Token: c.Server.Token, Version: version(), Timezone: c.Scheduler.Timezone, Log: log}))
 }
 
 func version() string {
