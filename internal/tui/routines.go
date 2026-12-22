@@ -24,13 +24,13 @@ func (routines) empty(*app) string {
 func (routines) rows(a *app) []row {
 	var rows []row
 	for _, r := range a.data.routines {
-		mark, next := blue.Render("●"), until(r.NextRun, a.now)
+		mark, next := blue.Render("●"), blue.Render("next "+until(r.NextRun, a.now))
 		if r.Paused {
-			mark, next = yellow.Render("‖"), "paused"
+			mark, next = yellow.Render("‖"), yellow.Render("paused")
 		}
 		rows = append(rows, row{key: makeKey(routineKey, r.ID),
-			left:  mark + " " + oneLine(r.Name) + dim.Render(" → ") + cyan.Render(oneLine(r.Recipient)),
-			right: dim.Render(next)})
+			mark: mark, title: oneLine(r.Name),
+			facts: dots(next, "to "+oneLine(r.Recipient), oneLine(r.Schedule), oneLine(r.Timezone))})
 	}
 	return rows
 }
@@ -59,12 +59,12 @@ func (routines) detail(a *app, key string, d *doc) {
 	}
 	d.text(bold, r.Name)
 	if r.Paused {
-		d.text(yellow, "‖ paused")
+		d.facts(yellow.Render("‖ paused"))
 	} else {
-		d.text(blue, "● next "+r.NextRun.Format("Mon 2 Jan 15:04 MST")+", "+until(r.NextRun, a.now))
+		d.facts(blue.Render("● next "+until(r.NextRun, a.now)), r.NextRun.Format("Mon 2 Jan 15:04 MST"))
 	}
 	d.heading("Schedule")
-	d.text(plain, r.Schedule+"  "+r.Timezone)
+	d.text(plain, r.Schedule+dot+r.Timezone)
 	d.section("Sent to", r.Recipient)
 	d.section("Prompt", r.Prompt)
 	d.heading("Latest runs")
@@ -72,15 +72,12 @@ func (routines) detail(a *app, key string, d *doc) {
 		d.text(dim, "None yet")
 	}
 	for _, run := range r.Runs {
-		text := run.DueAt.Format("2 Jan 15:04") + "  " + run.Status
+		why := run.AckNote
 		if run.Status == core.RunSkipped {
-			text += ", the one before was not acked"
-		}
-		if run.AckNote != "" {
-			text += ": " + run.AckNote
+			why = "the one before was not acked"
 		}
 		l := runLooks[run.Status]
-		d.item(l.style.Render(l.glyph)+" ", plain, text)
+		d.entry(l.style.Render(l.glyph), run.DueAt.Format("2 Jan 15:04"), run.Status, why)
 	}
 	d.text(dim, fmt.Sprintf("\nCreated by %s", r.CreatedBy))
 }

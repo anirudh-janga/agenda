@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 
 	"charm.land/lipgloss/v2"
@@ -36,6 +37,31 @@ func (d *doc) item(prefix string, style lipgloss.Style, s string) {
 
 // raw adds one line that is already styled.
 func (d *doc) raw(s string) { d.lines = append(d.lines, s) }
+
+// facts adds what dots joins, starting a new line at a dot when one is full.
+func (d *doc) facts(parts ...string) {
+	line := ""
+	for _, p := range parts {
+		next := dots(line, p)
+		if line != "" && ansi.StringWidth(next) > d.width {
+			d.raw(line)
+			next = dots(p)
+		}
+		line = next
+	}
+	if line != "" {
+		d.raw(line)
+	}
+}
+
+// entry adds one thing of a list, with its state on the lines under it.
+func (d *doc) entry(mark, title string, facts ...string) {
+	d.item(mark+" ", plain, title)
+	facts = slices.DeleteFunc(facts, func(s string) bool { return strings.TrimSpace(s) == "" })
+	if len(facts) > 0 {
+		d.item("  ", dim, strings.Join(facts, dot))
+	}
+}
 
 // section adds a heading and text, or nothing when there is no text.
 func (d *doc) section(title, s string) {

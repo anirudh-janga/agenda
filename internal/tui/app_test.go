@@ -124,7 +124,7 @@ func TestTreeOpensDownToATask(t *testing.T) {
 	h := start(t, 100, 30)
 	h.see("No plans yet", "server off")
 	h.create(newPlan("Alpha", "story one"))
-	h.see("Alpha", "1. Wave of Alpha")
+	h.see("Alpha", "0 of 1 story", "1. Wave of Alpha", "open · 0 of 1 story")
 	h.press("j", "right", "j")
 	h.see("story one")
 	h.hide("details of story one")
@@ -162,7 +162,7 @@ func TestRefreshKeepsSelectionAndOpenRows(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.refresh()
-	h.see("far-away")
+	h.see("in progress · far-away · 0 of 1 task")
 	h.press("k", "d")
 	h.see("Activity", "Claimed the story")
 }
@@ -216,8 +216,9 @@ func TestTextFromAgentsCannotBreakTheScreen(t *testing.T) {
 	n := newPlan("evil\x1b[2J\x1b[31m\ntitle", "one")
 	n.Goal = "a\tb\r\x07\x1b]0;owned\x07 c\u009b2J"
 	h.create(n)
+	h.see("evil title")
 	h.press("d")
-	h.see("evil title", "a    b c2J")
+	h.see("a    b c2J")
 	if strings.ContainsAny(h.screen(), "\x1b\x07\r\t\u009b") {
 		t.Error("control characters reached the screen")
 	}
@@ -293,7 +294,7 @@ func TestReplyAcksAndReachesTheAgent(t *testing.T) {
 	h.see("body is required", "Reply") // refused, and still open
 	h.typeText("Blue")
 	h.press("ctrl+s")
-	h.see("user → bob  Re: Story 1 is blocked")
+	h.see("Re: Story 1 is blocked", "user → bob · sent, not read · just now")
 	if h.waiting() != 0 {
 		t.Error("replying did not ack the original")
 	}
@@ -340,7 +341,7 @@ func TestRoutineActions(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.refresh()
-	h.see("Review → bob")
+	h.see("Review", "next in", "to bob · 0 9 * * 1-5 · Asia/Tokyo")
 	h.press("d")
 	h.see("09:00 JST", "Look at open plans", "None yet")
 	h.press("x")
@@ -353,7 +354,7 @@ func TestRoutineActions(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.refresh()
-	h.see("acked: two are stuck")
+	h.see("acked · two are stuck")
 	h.press("p")
 	h.see("Paused Review", "‖ paused")
 	h.wellFormed()

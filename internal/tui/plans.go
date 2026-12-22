@@ -88,8 +88,8 @@ func (p *plans) rows(a *app) []row {
 		closed, total := plan.Progress()
 		key := makeKey(planKey, plan.ID)
 		rows = append(rows, row{key: key, branch: true,
-			left:  glyph(plan.Status) + " " + bold.Render(oneLine(plan.Title)),
-			right: bar(closed, total, 8) + fmt.Sprintf(" %d/%d", closed, total)})
+			mark: glyph(plan.Status), title: bold.Render(oneLine(plan.Title)),
+			facts: dots(state(plan.Status), bar(closed, total, 8), progress(closed, total), oneLine(plan.Kind))})
 		if !a.isOpen(key) {
 			continue
 		}
@@ -100,28 +100,47 @@ func (p *plans) rows(a *app) []row {
 				style = dim
 			}
 			rows = append(rows, row{key: key, depth: 1, branch: true,
-				left:  glyph(plan.State(w)) + " " + style.Render(fmt.Sprintf("%d. %s", w.Position, oneLine(w.Title))),
-				right: dim.Render(fmt.Sprintf("%d/%d", closed, total))})
+				mark: glyph(plan.State(w)), title: style.Render(fmt.Sprintf("%d. %s", w.Position, oneLine(w.Title))),
+				facts: dots(state(plan.State(w)), progress(closed, total))})
 			if !a.isOpen(key) {
 				continue
 			}
 			for _, st := range w.Stories {
-				key, right := makeKey(storyKey, st.ID), ""
-				if st.Assignee != "" && !st.Closed() {
-					right = dim.Render(oneLine(st.Assignee))
-				}
+				key := makeKey(storyKey, st.ID)
 				rows = append(rows, row{key: key, depth: 2, branch: len(st.Tasks) > 0,
-					left: glyph(st.Status) + " " + style.Render(oneLine(st.Title)), right: right})
+					mark: glyph(st.Status), title: style.Render(oneLine(st.Title)),
+					facts: dots(state(st.Status), oneLine(st.Assignee), tasksDone(st), oneLine(st.BlockedReason))})
 				if !a.isOpen(key) {
 					continue
 				}
 				for _, t := range st.Tasks {
-					rows = append(rows, row{key: makeKey(taskKey, t.ID), depth: 3, left: glyph(t.Status) + " " + style.Render(oneLine(t.Title))})
+					rows = append(rows, row{key: makeKey(taskKey, t.ID), depth: 3,
+						mark: glyph(t.Status), title: style.Render(oneLine(t.Title)),
+						facts: dots(state(t.Status), oneLine(t.Note))})
 				}
 			}
 		}
 	}
 	return rows
+}
+
+// progress counts the closed stories.
+func progress(closed, total int) string {
+	return fmt.Sprintf("%d of %s", closed, count(total, "story"))
+}
+
+// tasksDone counts the tasks that need no more work.
+func tasksDone(st *core.Story) string {
+	if len(st.Tasks) == 0 {
+		return ""
+	}
+	closed := 0
+	for _, t := range st.Tasks {
+		if t.Status == core.TaskDone || t.Status == core.TaskSkipped {
+			closed++
+		}
+	}
+	return fmt.Sprintf("%d of %s", closed, count(len(st.Tasks), "task"))
 }
 
 func (p *plans) key(a *app, key, selected string) tea.Cmd {
@@ -255,40 +274,37 @@ func (p *plans) detail(a *app, key string, d *doc) {
 func (p *plans) planDetail(a *app, plan *core.Plan, d *doc) {
 	closed, total := plan.Progress()
 	d.text(bold, plan.Title)
-	d.raw(statusText(plan.Status) + dim.Render(fmt.Sprintf("  plan %d  %s", plan.ID, oneLine(plan.Kind))))
-	d.raw(bar(closed, total, min(30, d.width/2)) + fmt.Sprintf(" %d of %d stories", closed, total))
+	d.facts(glyph(plan.Status)+" "+state(plan.Status), fmt.Sprintf("plan %d", plan.ID), oneLine(plan.Kind))
+	d.facts(bar(closed, total, min(30, d.width/2)), progress(closed, total))
 	d.section("Goal", plan.Goal)
 	d.section("Context", plan.Context)
 	d.heading("Waves")
 	for _, w := range plan.Waves {
 		closed, total := w.Progress()
-		d.item(glyph(plan.State(w))+" ", plain, fmt.Sprintf("%d. %s (%d/%d)", w.Position, w.Title, closed, total))
+		d.entry(glyph(plan.State(w)), fmt.Sprintf("%d. %s", w.Position, w.Title), word(plan.State(w)), progress(closed, total))
 	}
-	d.text(dim, fmt.Sprintf("\nPlanned by %s, %s", plan.CreatedBy, ago(plan.CreatedAt, a.now)))
+	d.text(dim, fmt.Sprintf("\nPlanned by %s · %s", plan.CreatedBy, ago(plan.CreatedAt, a.now)))
 	p.activity(a, makeKey(planKey, plan.ID), d)
 }
 
 func (p *plans) waveDetail(plan *core.Plan, w *core.Wave, d *doc) {
 	d.text(bold, w.Title)
-	d.raw(statusText(plan.State(w)) + dim.Render(fmt.Sprintf("  wave %d of %d", w.Position, len(plan.Waves))))
+	closed, total := w.Progress()
+	d.facts(glyph(plan.State(w))+" "+state(plan.State(w)), fmt.Sprintf("wave %d of %d", w.Position, len(plan.Waves)), progress(closed, total))
 	if plan.State(w) == core.WaveLocked {
 		d.text(dim, "Opens when the waves before it are finished.")
 	}
 	d.section("Goal", w.Goal)
 	d.heading("Stories")
 	for _, st := range w.Stories {
-		d.item(glyph(st.Status)+" ", plain, st.Title)
+		d.entry(glyph(st.Status), st.Title, word(st.Status), st.Assignee, tasksDone(st))
 		d.item("  ", dim, st.Goal)
 	}
 }
 
 func (p *plans) storyDetail(a *app, st *core.Story, d *doc) {
 	d.text(bold, st.Title)
-	by := ""
-	if st.Assignee != "" {
-		by = "  " + oneLine(st.Assignee)
-	}
-	d.raw(statusText(st.Status) + dim.Render(fmt.Sprintf("  story %d%s", st.ID, by)))
+	d.facts(glyph(st.Status)+" "+state(st.Status), fmt.Sprintf("story %d", st.ID), oneLine(st.Assignee), tasksDone(st))
 	if st.BlockedReason != "" {
 		d.heading("Blocked")
 		d.text(red, st.BlockedReason)
@@ -298,10 +314,7 @@ func (p *plans) storyDetail(a *app, st *core.Story, d *doc) {
 	checks := func(title string, list []*core.Check) {
 		d.heading(title)
 		for _, c := range list {
-			d.item(glyph(c.Status)+" ", plain, c.Text)
-			if c.Evidence != "" {
-				d.item("  ", dim, c.Evidence)
-			}
+			d.entry(glyph(c.Status), c.Text, word(c.Status), c.Evidence)
 		}
 	}
 	checks("Acceptance criteria", st.Acceptance)
@@ -309,7 +322,7 @@ func (p *plans) storyDetail(a *app, st *core.Story, d *doc) {
 	if len(st.Tasks) > 0 {
 		d.heading("Tasks")
 		for _, t := range st.Tasks {
-			d.item(glyph(t.Status)+" ", plain, t.Title)
+			d.entry(glyph(t.Status), t.Title, word(t.Status), t.Note)
 		}
 	}
 	d.section("Details", st.Details)
@@ -318,7 +331,7 @@ func (p *plans) storyDetail(a *app, st *core.Story, d *doc) {
 
 func (p *plans) taskDetail(st *core.Story, t *core.Task, d *doc) {
 	d.text(bold, t.Title)
-	d.raw(statusText(t.Status) + dim.Render(fmt.Sprintf("  task %d", t.ID)))
+	d.facts(glyph(t.Status)+" "+state(t.Status), fmt.Sprintf("task %d", t.ID))
 	d.section("Details", t.Details)
 	d.section("Note", t.Note)
 	d.section("Part of", st.Title)
@@ -331,10 +344,10 @@ func (p *plans) activity(a *app, key string, d *doc) {
 	}
 	d.heading("Activity")
 	for _, e := range a.data.activity {
-		style := plain
-		if e.Kind != "note" {
-			style = dim
+		mark := dim.Render("·")
+		if e.Kind == "note" {
+			mark = cyan.Render("✎")
 		}
-		d.item(cyan.Render(oneLine(e.Actor))+" ", style, e.Text+" · "+ago(e.At, a.now))
+		d.entry(mark, e.Text, oneLine(e.Actor), ago(e.At, a.now))
 	}
 }

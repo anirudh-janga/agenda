@@ -63,9 +63,43 @@ func glyph(status string) string {
 	return l.style.Render(l.glyph)
 }
 
-func statusText(status string) string {
-	l := looks[status]
-	return l.style.Render(l.glyph + " " + strings.ReplaceAll(status, "_", " "))
+// word is a status as people write it.
+func word(status string) string {
+	if status == core.StoryTodo {
+		return "to do"
+	}
+	return strings.ReplaceAll(status, "_", " ")
+}
+
+// state is a status in its color.
+func state(status string) string { return looks[status].style.Render(word(status)) }
+
+const dot = " · "
+
+// dots joins the parts that are not empty. Parts without a style are dimmed.
+func dots(parts ...string) string {
+	var out []string
+	for _, p := range parts {
+		if p == "" {
+			continue
+		}
+		if ansi.Strip(p) == p {
+			p = dim.Render(p)
+		}
+		out = append(out, p)
+	}
+	return strings.Join(out, dim.Render(dot))
+}
+
+// count is a number of things: "1 task", "2 tasks".
+func count(n int, thing string) string {
+	if n != 1 {
+		if stem, ok := strings.CutSuffix(thing, "y"); ok {
+			thing = stem + "ie"
+		}
+		thing += "s"
+	}
+	return fmt.Sprintf("%d %s", n, thing)
 }
 
 // clean makes text written by agents safe to draw: no escape sequences or
