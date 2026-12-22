@@ -302,6 +302,34 @@ func TestPlanActionsAndUnblock(t *testing.T) {
 	if err != nil || len(b.Notes) == 0 || b.Notes[0].Text != "Blue" {
 		t.Fatalf("the answer did not reach the next worker: %+v, %v", b, err)
 	}
-	h.press("3")
+	h.press("4")
 	h.see("No agent has connected")
+}
+
+func TestRoutineActions(t *testing.T) {
+	h := start(t, 120, 30)
+	h.press("3")
+	h.see("No routines yet")
+	if _, err := h.Store.CreateRoutine(t.Context(), "ann", core.NewRoutine{Name: "Review", Schedule: "0 9 * * 1-5",
+		Timezone: "Asia/Tokyo", To: "bob", Prompt: "Look at open plans"}); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
+	h.see("Review → bob", "09:00 JST", "Look at open plans", "None yet")
+	h.press("x")
+	h.see("Sent to bob", "sent")
+	in, err := h.Store.Inbox(t.Context(), "bob", 0)
+	if err != nil || len(in) != 1 {
+		t.Fatalf("unexpected inbox %+v, %v", in, err)
+	}
+	if err := h.Store.Ack(t.Context(), "bob", []int64{in[0].ID}, "two are stuck"); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
+	h.see("acked: two are stuck")
+	h.press("p")
+	h.see("Paused Review", "‖ paused")
+	h.wellFormed()
+	h.press("p")
+	h.see("Resumed Review", "● next")
 }

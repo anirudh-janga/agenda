@@ -100,6 +100,22 @@ func ago(t, now time.Time) string {
 	return t.Local().Format("2 Jan 2006")
 }
 
+// until says how far off a time is.
+func until(t, now time.Time) string {
+	switch d := t.Sub(now); {
+	case d <= 0:
+		return "due"
+	case d < time.Minute:
+		return "in under 1m"
+	case d < time.Hour:
+		return fmt.Sprintf("in %dm", int(d.Minutes()))
+	case d < 24*time.Hour:
+		return fmt.Sprintf("in %dh", int(d.Hours()))
+	default:
+		return fmt.Sprintf("in %dd", int(d.Hours()/24))
+	}
+}
+
 // bar draws progress as a short line of blocks.
 func bar(done, total, width int) string {
 	if total == 0 {
