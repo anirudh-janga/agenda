@@ -223,7 +223,7 @@ Save as `~/Library/LaunchAgents/agenda.plist` with the path to your agenda, then
 go test -race ./...
 ```
 
-To publish a release, push a version tag, such as `git tag v0.2.0 && git push origin v0.2.0`. GitHub Actions tests it, builds it for each platform and publishes the files with their checksums.
+To publish a release, push a version tag, such as `git tag v0.2.0 && git push origin v0.2.0`, or create the release with a new tag on GitHub. GitHub Actions tests it, builds it for each platform and publishes the files with their checksums.
 
 `internal/core` holds the rules and all the SQL. The MCP server, the scheduler and the UI go through it. The design and the story list are in [docs/PLAN.md](docs/PLAN.md).
 
