@@ -1,0 +1,184 @@
+// Package core holds agenda's rules and its database. Everything else (the MCP
+// server, the scheduler, the TUI) goes through a Store, so the same rules apply
+// however a change arrives. It is the only package that contains SQL.
+package core
+
+import (
+	"context"
+	"database/sql"
+	"embed"
+	"errors"
+	"fmt"
+	"io/fs"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	_ "modernc.org/sqlite"
+)
+
+//go:embed migrations/*.sql
+var migrations embed.FS
+
+// Names that agents cannot use.
+const (
+	System = "agenda" // agenda itself
+	User   = "user"   // the person at the keyboard
+)
+
+// Store is a handle on the database. It is safe for concurrent use, and several
+// processes may have the same file open.
+type Store struct {
+	db  *sql.DB
+	now func() time.Time
+}
+
+// Open opens the database at path, creating and migrating it as needed.
+func Open(ctx context.Context, path string) (*Store, error) {
+	path, err := filepath.Abs(path)
+	if err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return nil, err
+	}
+	// Write transactions take the lock up front, so everything a transaction
+	// reads is still true when it writes. Read-only ones stay deferred.
+	dsn := url.URL{Scheme: "file", Path: path, RawQuery: url.Values{
+		"_busy_timeout": {"10000"},
+		"_journal_mode": {"WAL"},
+		"_synchronous":  {"NORMAL"},
+		"_foreign_keys": {"1"},
+		"_txlock":       {"immediate"},
+	}.Encode()}
+	db, err := sql.Open("sqlite", dsn.String())
+	if err != nil {
+		return nil, err
+	}
+	s := &Store{db: db, now: time.Now}
+	if err := s.migrate(ctx); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("open %s: %w", path, err)
+	}
+	return s, nil
+}
+
+func (s *Store) Close() error { return s.db.Close() }
+
+// migrate applies the numbered files that the database has not seen yet. It
+// runs in one write transaction, so two processes starting together are safe.
+func (s *Store) migrate(ctx context.Context) error {
+	files, err := fs.Glob(migrations, "migrations/*.sql") // sorted by name
+	if err != nil {
+		return err
+	}
+	return s.write(ctx, func(tx *sql.Tx) error {
+		var version int
+		if err := tx.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
+			return err
+		}
+		if version > len(files) {
+			return fmt.Errorf("the database is at version %d but this agenda only knows %d; upgrade agenda", version, len(files))
+		}
+		for _, name := range files[version:] {
+			b, err := migrations.ReadFile(name)
+			if err != nil {
+				return err
+			}
+			if _, err := tx.Exec(string(b)); err != nil {
+				return fmt.Errorf("%s: %w", name, err)
+			}
+		}
+		_, err := tx.Exec(fmt.Sprintf("PRAGMA user_version = %d", len(files)))
+		return err
+	})
+}
+
+// write runs fn in a transaction that holds the write lock from the start.
+func (s *Store) write(ctx context.Context, fn func(*sql.Tx) error) error {
+	return s.tx(ctx, nil, fn)
+}
+
+// read runs fn against one consistent snapshot, without blocking writers.
+func (s *Store) read(ctx context.Context, fn func(*sql.Tx) error) error {
+	return s.tx(ctx, &sql.TxOptions{ReadOnly: true}, fn)
+}
+
+func (s *Store) tx(ctx context.Context, opts *sql.TxOptions, fn func(*sql.Tx) error) error {
+	tx, err := s.db.BeginTx(ctx, opts)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := fn(tx); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// query runs a SELECT and calls scan once per row.
+func query(tx *sql.Tx, scan func(*sql.Rows) error, q string, args ...any) error {
+	rows, err := tx.Query(q, args...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		if err := scan(rows); err != nil {
+			return err
+		}
+	}
+	return rows.Err()
+}
+
+// insert runs an INSERT and returns the new row's ID.
+func insert(tx *sql.Tx, q string, args ...any) (int64, error) {
+	res, err := tx.Exec(q, args...)
+	if err != nil {
+		return 0, err
+	}
+	return res.LastInsertId()
+}
+
+// millis scans Unix milliseconds into a time. NULL leaves the zero time.
+type millis struct{ t *time.Time }
+
+func (m millis) Scan(v any) error {
+	switch v := v.(type) {
+	case nil:
+		*m.t = time.Time{}
+	case int64:
+		*m.t = time.UnixMilli(v)
+	default:
+		return fmt.Errorf("cannot read a time from %T", v)
+	}
+	return nil
+}
+
+// notFound turns sql.ErrNoRows into something a caller can act on.
+func notFound(err error, what string, id int64) error {
+	if errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("there is no %s %d", what, id)
+	}
+	return err
+}
+
+// required trims *s and rejects it when nothing is left.
+func required(what string, s *string) error {
+	if *s = strings.TrimSpace(*s); *s == "" {
+		return fmt.Errorf("%s is required", what)
+	}
+	return nil
+}
+
+// requiredAll applies required to every item.
+func requiredAll(what string, items []string) error {
+	for i := range items {
+		if err := required(fmt.Sprintf("%s %d", what, i+1), &items[i]); err != nil {
+			return err
+		}
+	}
+	return nil
+}

@@ -54,7 +54,12 @@ run for months.
    prompt to an agent's inbox. The agent's normal loop picks it up. agenda does
    not start agent processes itself.
 8. **Reserved names.** `agenda` is the system and `user` is you.
-9. **Local by default.** The server binds to loopback. Any other address needs a
+9. **Planner and worker are different.** A capable model writes the plan. Any
+   model may carry it out, perhaps months later and with no memory of the
+   planning. So a story must stand alone: `details` is required, `context` is
+   shared by the whole plan, and claiming a story returns all of it at once,
+   with the notes earlier workers left.
+10. **Local by default.** The server binds to loopback. Any other address needs a
    token in the config.
 
 ### Status
@@ -78,7 +83,7 @@ run for months.
 ### 1.2 Database and plans
 **Goal:** store a whole plan atomically and read it back as a tree.
 - Accept: versioned migrations run once and are safe with two processes
-- Accept: a story without a goal, acceptance criterion or post-success check is rejected
+- Accept: a story without a goal, details, acceptance criterion or post-success check is rejected
 - Accept: a failure part-way leaves nothing behind
 - Accept: waves and stories can be added to a live plan
 - Post-success: create a plan in one process and read it from another
