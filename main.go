@@ -135,7 +135,7 @@ func openTUI(ctx context.Context, configPath string) error {
 		return err
 	}
 	defer store.Close()
-	return tui.Run(ctx, tui.Options{Store: store, Refresh: time.Duration(c.TUI.Refresh), Addr: c.Server.Addr})
+	return tui.Run(ctx, tui.Options{Store: store, Refresh: time.Duration(c.TUI.Refresh), Theme: c.TUI.Theme, Addr: c.Server.Addr})
 }
 
 func serve(ctx context.Context, configPath string) error {
