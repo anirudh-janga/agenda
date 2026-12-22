@@ -25,7 +25,6 @@ var (
 	heading = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Cyan)
 	badge   = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Black).Background(lipgloss.Cyan)
 	cursor  = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Black).Background(lipgloss.Cyan)
-	resting = lipgloss.NewStyle().Foreground(lipgloss.Black).Background(lipgloss.White)
 )
 
 type look struct {

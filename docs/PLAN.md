@@ -121,7 +121,7 @@ run for months.
 ### 3.1 Plan tree
 **Goal:** see any plan and open it down to a single task.
 - Accept: plan → wave → story → task, expand and collapse, with progress
-- Accept: a detail pane shows goal, criteria, checks, evidence and activity
+- Accept: `d` opens a dialog with goal, criteria, checks, evidence and activity
 - Accept: live refresh keeps the selection and what is open
 - Accept: usable at 80×24, no broken layout on resize
 - Post-success: watch an agent's changes appear without pressing a key
