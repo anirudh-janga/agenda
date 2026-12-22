@@ -1,0 +1,5 @@
+/agenda
+/dist/
+*.db
+*.db-shm
+*.db-wal
