@@ -53,6 +53,7 @@ type Plan struct {
 	Goal      string    `json:"goal"`
 	Context   string    `json:"context,omitempty"`
 	Kind      string    `json:"kind"`
+	Folder    string    `json:"folder,omitempty"` // where agents are started
 	Status    string    `json:"status"`
 	CreatedBy string    `json:"created_by"`
 	CreatedAt time.Time `json:"created_at"`
@@ -541,12 +542,12 @@ func loadPlans(tx *sql.Tx, where string, arg any) ([]*Plan, error) {
 	planByID := map[int64]*Plan{}
 	err := query(tx, func(r *sql.Rows) error {
 		p := &Plan{Waves: []*Wave{}}
-		if err := r.Scan(&p.ID, &p.Title, &p.Goal, &p.Context, &p.Kind, &p.Status, &p.CreatedBy, millis{&p.CreatedAt}, millis{&p.UpdatedAt}); err != nil {
+		if err := r.Scan(&p.ID, &p.Title, &p.Goal, &p.Context, &p.Kind, &p.Folder, &p.Status, &p.CreatedBy, millis{&p.CreatedAt}, millis{&p.UpdatedAt}); err != nil {
 			return err
 		}
 		plans, planByID[p.ID] = append(plans, p), p
 		return nil
-	}, `SELECT id, title, goal, context, kind, status, created_by, created_at, updated_at
+	}, `SELECT id, title, goal, context, kind, folder, status, created_by, created_at, updated_at
 		FROM plans WHERE `+where+` ORDER BY id DESC`, arg)
 	if err != nil {
 		return nil, err

@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -21,6 +22,7 @@ type Config struct {
 	Server    Server    `toml:"server"`
 	Scheduler Scheduler `toml:"scheduler"`
 	TUI       TUI       `toml:"tui"`
+	Launch    Launch    `toml:"launch"`
 }
 
 type Database struct {
@@ -40,6 +42,15 @@ type Scheduler struct {
 type TUI struct {
 	Refresh Duration `toml:"refresh"`
 	Theme   string   `toml:"theme"`
+}
+
+// Launch says how agents are started in Rex windows.
+type Launch struct {
+	Agent string `toml:"agent"`
+	Max   int    `toml:"max"`
+	Rex   string `toml:"rex"`
+	// Agents adds to or replaces the built-in commands.
+	Agents map[string][]string `toml:"agents"`
 }
 
 // Duration is a time.Duration written as "1s" or "500ms".
@@ -78,6 +89,21 @@ refresh = "1s"
 # "auto" asks the terminal whether its background is light or dark. Set "light"
 # or "dark" if yours does not answer.
 theme = "auto"
+
+[launch]
+# Which agent "agenda start" and the UI open in a Rex window by default:
+# "claude", "antigravity", "codex", or one that you add below.
+agent = "claude"
+# How many unfinished stories may have a window at once.
+max = 4
+# The Rex command. Give the full path if "agenda serve" cannot find it.
+rex = "rex"
+
+# Add an agent, or replace the command of a built-in one. "{prompt}" is where
+# the instructions go.
+# [launch.agents]
+# claude = ["claude", "--permission-mode", "acceptEdits", "{prompt}"]
+# gemini = ["gemini", "-i", "{prompt}"]
 `
 
 func defaults() Config {
@@ -86,6 +112,7 @@ func defaults() Config {
 		Server:    Server{Addr: "127.0.0.1:7777"},
 		Scheduler: Scheduler{Enabled: true, Timezone: "Local"},
 		TUI:       TUI{Refresh: Duration(time.Second), Theme: "auto"},
+		Launch:    Launch{Agent: "claude", Max: 4, Rex: "rex"},
 	}
 }
 
@@ -142,6 +169,14 @@ func (c Config) validate() error {
 	}
 	if time.Duration(c.TUI.Refresh) < 100*time.Millisecond {
 		return errors.New("tui.refresh: must be at least 100ms")
+	}
+	if c.Launch.Max < 1 {
+		return errors.New("launch.max: must be at least 1")
+	}
+	for name, command := range c.Launch.Agents {
+		if len(command) == 0 || !slices.Contains(command, "{prompt}") {
+			return fmt.Errorf(`launch.agents.%s: the command needs a "{prompt}" argument`, name)
+		}
 	}
 	if t := c.TUI.Theme; t != "auto" && t != "light" && t != "dark" {
 		return fmt.Errorf(`tui.theme: %q is not "auto", "light" or "dark"`, t)
