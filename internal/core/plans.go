@@ -165,7 +165,7 @@ type NewPlan struct {
 	Title    string    `json:"title" jsonschema:"short name of the plan"`
 	Goal     string    `json:"goal" jsonschema:"the outcome that makes the whole plan worthwhile"`
 	Context  string    `json:"context,omitempty" jsonschema:"background every story shares: constraints, conventions, decisions already made, where things live"`
-	Kind     string    `json:"kind,omitempty" jsonschema:"free-form category such as software, learning, reading or life; defaults to general"`
+	Kind     string    `json:"kind,omitempty" jsonschema:"the kind of software work, such as feature, bugfix, refactor, migration, infrastructure or operations; defaults to software"`
 	Waves    []NewWave `json:"waves" jsonschema:"ordered; a wave opens only when every story in the one before it is done or cancelled"`
 	Activate bool      `json:"activate,omitempty" jsonschema:"true to make stories claimable at once; otherwise the plan stays a draft to be reviewed"`
 }
@@ -265,7 +265,7 @@ func (s *Store) CreatePlan(ctx context.Context, actor string, n NewPlan) (*Plan,
 		return nil, err
 	}
 	if required("kind", &n.Kind) != nil {
-		n.Kind = "general"
+		n.Kind = "software"
 	}
 	status := PlanDraft
 	if n.Activate {

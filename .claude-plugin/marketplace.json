@@ -5,7 +5,7 @@
     {
       "name": "agenda",
       "source": "./plugin",
-      "description": "Plan and carry out long-running work with agenda."
+      "description": "Plan, build and operate software projects with agenda."
     }
   ]
 }

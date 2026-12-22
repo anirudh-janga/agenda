@@ -92,7 +92,7 @@ theme = "auto"
 
 [launch]
 # Which agent "agenda start" and the UI open in a Rex window by default:
-# "claude", "antigravity", "codex", or one that you add below.
+# "claude", "antigravity", "opencode", "codex", or one that you add below.
 agent = "claude"
 # How many unfinished stories may have a window at once.
 max = 4

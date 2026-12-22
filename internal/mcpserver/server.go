@@ -18,7 +18,7 @@ import (
 	"github.com/anirudh-janga/agenda/internal/core"
 )
 
-const instructions = `agenda holds long-running plans that agents carry out together.
+const instructions = `agenda holds long-running plans for software projects, from planning through implementation to operations, that agents carry out together.
 
 A plan has ordered waves, a wave has stories that can be done in parallel, and a story has tasks, acceptance criteria and post-success checks. The agent that wrote a plan is usually not the one doing the work, so everything needed is in the story.
 

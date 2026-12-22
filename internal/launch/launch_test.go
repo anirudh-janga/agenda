@@ -130,7 +130,7 @@ func TestAFailedStartFreesTheStory(t *testing.T) {
 	_, err := f.start(0, "missing")
 	wantErr(t, err, "not installed")
 	_, err = f.start(0, "nobody")
-	wantErr(t, err, "choose from antigravity, claude, codex, missing")
+	wantErr(t, err, "choose from antigravity, claude, codex, missing, opencode")
 	if err := os.WriteFile(filepath.Join(f.dir, "down"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}

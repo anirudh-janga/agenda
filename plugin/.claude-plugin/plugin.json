@@ -2,6 +2,6 @@
   "name": "agenda",
   "version": "0.1.0",
   "license": "MIT",
-  "description": "Plan and carry out long-running work with agenda: plans, waves, stories, tasks, messages and routines.",
+  "description": "Plan, build and operate software projects with agenda: plans, waves, stories, tasks, messages and routines.",
   "mcpServers": "./mcp.json"
 }
