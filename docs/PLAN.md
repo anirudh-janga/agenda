@@ -1,0 +1,162 @@
+# The plan
+
+This is agenda's own plan, written the way agenda expects plans to be written:
+**plan → waves → stories → tasks**. Every story has a goal, acceptance criteria,
+and post-success checks that try it in the real world rather than in a unit test.
+
+## Goal
+
+One binary, one TOML file and one SQLite database on your machine. Agents plan
+and carry out work through MCP tools; you watch and steer from a terminal UI.
+It must suit software projects, learning, reading and general life goals that
+run for months.
+
+## Shape
+
+```
+ agents (Claude Code, …)            you
+        │ MCP over HTTP              │ keyboard
+        ▼                            ▼
+ ┌──────────────┐            ┌──────────────┐
+ │ agenda serve │            │ agenda (TUI) │
+ │ MCP tools    │            └──────┬───────┘
+ │ scheduler    │                   │
+ └──────┬───────┘                   │
+        └────────► core rules ◄─────┘
+                       │
+                 SQLite (WAL)          config.toml
+```
+
+| Package | Job |
+| --- | --- |
+| `internal/config` | Load and validate the TOML file, resolve paths |
+| `internal/core` | The rules and the database. The only package that writes SQL |
+| `internal/mcpserver` | Turns MCP tool calls into core operations |
+| `internal/scheduler` | Fires routines when they are due |
+| `internal/tui` | Reads core, draws it, sends the few human actions |
+
+### Decisions
+
+1. **Tools are intentions, not tables.** An agent calls `create_plan` with the
+   whole tree, or `claim_story` and gets a full brief. It never inserts a row.
+2. **Rules live in core.** Gates apply equally to MCP, the TUI and the scheduler.
+3. **Waves are ordered.** Stories in one wave can be worked on in parallel. The
+   next wave opens when every story in the current one is done or cancelled.
+4. **Done has to be earned.** A story needs its tasks finished and every
+   acceptance criterion passed with evidence. It then sits in `verifying` until
+   its post-success checks also pass. A failed check sends it back to work.
+5. **Drafts are inert.** Nothing can be claimed until a plan is activated, by an
+   agent tool or by you in the TUI.
+6. **Messages are per recipient and need an ack.** A broadcast becomes one row
+   per agent, so every row shows sent, read or acked. An unacked message keeps
+   coming back, so a crashed agent does not lose work.
+7. **Routines are messages on a timer.** When one is due, agenda sends its
+   prompt to an agent's inbox. The agent's normal loop picks it up. agenda does
+   not start agent processes itself.
+8. **Reserved names.** `agenda` is the system and `user` is you.
+9. **Local by default.** The server binds to loopback. Any other address needs a
+   token in the config.
+
+### Status
+
+- **Plan**: `draft → active ⇄ paused → done`, plus `archived`
+- **Story**: `todo → in_progress → verifying → done`, plus `blocked`, `cancelled`
+- **Check**: `pending → passed | failed`
+- **Task**: `todo → doing → done`, plus `skipped`
+- **Message**: `sent → read → acked`
+
+## Wave 1: Foundation
+
+### 1.1 Config and CLI
+**Goal:** a binary that sets up its own config file and data directory.
+- Accept: `agenda init` writes a commented TOML file and never overwrites one
+- Accept: unknown keys and invalid values fail with a message naming the key
+- Accept: a non-loopback address without a token is refused
+- Accept: CI runs build, vet and race tests on every PR
+- Post-success: run `init` on a clean home directory and load the result
+
+### 1.2 Database and plans
+**Goal:** store a whole plan atomically and read it back as a tree.
+- Accept: versioned migrations run once and are safe with two processes
+- Accept: a story without a goal, acceptance criterion or post-success check is rejected
+- Accept: a failure part-way leaves nothing behind
+- Accept: waves and stories can be added to a live plan
+- Post-success: create a plan in one process and read it from another
+
+### 1.3 Execution rules
+**Goal:** agents can take work and finish it, but only honestly.
+- Accept: two agents claiming at once never get the same story
+- Accept: waves open in order; drafts and paused plans cannot be claimed
+- Accept: completion is refused with a list of exactly what is missing
+- Accept: a claim can be released, blocked, or taken over from a dead agent
+- Accept: every change is recorded in an activity log
+- Post-success: take a two-wave plan from draft to done
+
+## Wave 2: Agents
+
+### 2.1 Messages
+**Goal:** agents, you and agenda can talk, and the sender can see it was read.
+- Accept: direct, broadcast and reply messages
+- Accept: unacked messages are redelivered; only the recipient can ack
+- Accept: agenda announces blocked stories, newly opened waves and finished plans
+- Accept: a message to `agenda` gets an automatic answer
+- Post-success: two agents hold a conversation across a restart
+
+### 2.2 MCP server
+**Goal:** everything above is available to any MCP client over HTTP.
+- Accept: high-level tools for planning, execution, messages and overview
+- Accept: identity comes from `?agent=name` or a tool argument
+- Accept: inbox checks can wait for a message, so loops are cheap
+- Accept: rule violations come back as tool errors an agent can act on
+- Accept: server instructions and prompts teach the protocol
+- Post-success: a real MCP client over real HTTP completes a story
+
+## Wave 3: Terminal UI
+
+### 3.1 Plan tree
+**Goal:** see any plan and open it down to a single task.
+- Accept: plan → wave → story → task, expand and collapse, with progress
+- Accept: a detail pane shows goal, criteria, checks, evidence and activity
+- Accept: live refresh keeps the selection and what is open
+- Accept: usable at 80×24, no broken layout on resize
+- Post-success: watch an agent's changes appear without pressing a key
+
+### 3.2 Messages and agents
+**Goal:** follow the conversation and take part in it.
+- Accept: message list with sent, read and acked state
+- Accept: compose, reply and ack as `user`
+- Accept: agents list with last-seen time and current story
+- Accept: activate or pause a plan from the tree
+- Post-success: send from the TUI, ack over MCP, see the ack
+
+## Wave 4: Routines
+
+### 4.1 Scheduler
+**Goal:** recurring work reaches the right agent on time.
+- Accept: cron expressions with a time zone, validated when created
+- Accept: after downtime a missed routine fires once, not once per missed slot
+- Accept: no pile-up: a run is skipped while the previous one is unacked
+- Accept: two schedulers never fire the same run twice
+- Accept: tools to create, change, list, delete and run now
+- Post-success: a routine fires on the clock and an agent acks it
+
+### 4.2 Routines view
+**Goal:** see what runs, when, and whether it was picked up.
+- Accept: schedule, next run, recipient and run history
+- Accept: pause, resume and run now from the TUI
+- Post-success: run one from the TUI and see it reach the agent
+
+## Wave 5: Ready for daily use
+
+### 5.1 Ship it
+**Goal:** a new user goes from clone to a working agent loop with the README.
+- Accept: README covers setup, connecting an agent, looping and running at login
+- Accept: `agenda backup` makes a consistent copy while the server is running
+- Accept: an end-to-end test drives the built binary
+- Post-success: follow the README from scratch with a real agent client
+
+## How each story ships
+
+One branch, one small PR. Tests pass locally with the race detector, the story's
+post-success check is run for real, the diff gets a high-level review for
+blocking problems, those are fixed, and then it is merged.
