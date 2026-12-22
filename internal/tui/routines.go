@@ -45,13 +45,6 @@ func (a *app) routine(key string) *core.Routine {
 	return nil
 }
 
-var runLooks = map[string]look{
-	core.RunSent:    {"○", plain},
-	core.RunRead:    {"◐", yellow},
-	core.RunAcked:   {"✓", green},
-	core.RunSkipped: {"–", dim},
-}
-
 func (routines) detail(a *app, key string, d *doc) {
 	r := a.routine(key)
 	if r == nil {

@@ -168,7 +168,7 @@ func newApp(ctx context.Context, o Options) *app {
 	return a
 }
 
-func (a *app) Init() tea.Cmd { return tea.Batch(a.load(), a.tick()) }
+func (a *app) Init() tea.Cmd { return tea.Batch(tea.RequestBackgroundColor, a.load(), a.tick()) }
 
 func (a *app) tick() tea.Cmd {
 	return tea.Tick(a.Refresh, func(time.Time) tea.Msg { return tickMsg{} })
@@ -227,6 +227,15 @@ func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		a.width, a.height = msg.Width, msg.Height
+	case tea.BackgroundColorMsg:
+		if msg.IsDark() {
+			use(darkPalette)
+		} else {
+			use(lightPalette)
+		}
+	case tea.FocusMsg:
+		// The theme may have changed while the user was elsewhere.
+		return a, tea.RequestBackgroundColor
 	case tickMsg:
 		return a, tea.Batch(a.load(), a.tick())
 	case loadedMsg:
@@ -391,6 +400,7 @@ func (a *app) bodyHeight() int { return a.height - 2 }
 func (a *app) View() tea.View {
 	v := tea.NewView(a.render())
 	v.AltScreen = true
+	v.ReportFocus = true
 	v.WindowTitle = "agenda"
 	return v
 }

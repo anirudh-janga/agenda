@@ -28,6 +28,8 @@ func newForm(title, hint string, submit func([]string, string) tea.Cmd) *form {
 	f.body.Prompt = ""
 	styles := f.body.Styles()
 	styles.Focused.CursorLine = plain // its default assumes a dark background
+	styles.Focused.Text, styles.Blurred.Text = plain, plain
+	styles.Cursor.Color = accent
 	f.body.SetStyles(styles)
 	return f
 }
@@ -35,6 +37,10 @@ func newForm(title, hint string, submit func([]string, string) tea.Cmd) *form {
 func (f *form) field(label, value string) *form {
 	in := textinput.New()
 	in.Prompt = ""
+	styles := in.Styles()
+	styles.Focused.Text, styles.Blurred.Text = plain, plain
+	styles.Cursor.Color = accent
+	in.SetStyles(styles)
 	in.SetValue(value)
 	f.labels, f.fields = append(f.labels, label), append(f.fields, in)
 	return f
