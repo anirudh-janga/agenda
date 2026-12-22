@@ -1,0 +1,149 @@
+package tui
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/anirudh-janga/agenda/internal/core"
+)
+
+// The 16 terminal colors, so agenda follows the user's own theme.
+var (
+	red     = lipgloss.NewStyle().Foreground(lipgloss.Red)
+	green   = lipgloss.NewStyle().Foreground(lipgloss.Green)
+	yellow  = lipgloss.NewStyle().Foreground(lipgloss.Yellow)
+	blue    = lipgloss.NewStyle().Foreground(lipgloss.Blue)
+	magenta = lipgloss.NewStyle().Foreground(lipgloss.Magenta)
+	cyan    = lipgloss.NewStyle().Foreground(lipgloss.Cyan)
+	dim     = lipgloss.NewStyle().Foreground(lipgloss.BrightBlack)
+	plain   = lipgloss.NewStyle()
+	bold    = lipgloss.NewStyle().Bold(true)
+	heading = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Cyan)
+	badge   = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Black).Background(lipgloss.Cyan)
+	cursor  = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Black).Background(lipgloss.Cyan)
+	resting = lipgloss.NewStyle().Foreground(lipgloss.Black).Background(lipgloss.White)
+)
+
+type look struct {
+	glyph string
+	style lipgloss.Style
+}
+
+// looks maps every status in core to how it is drawn.
+var looks = map[string]look{
+	core.PlanDraft:    {"◌", magenta},
+	core.PlanActive:   {"●", blue},
+	core.PlanPaused:   {"‖", yellow},
+	core.PlanDone:     {"✓", green}, // also stories and tasks
+	core.PlanArchived: {"▪", dim},
+
+	core.WaveLocked:   {"·", dim},
+	core.WaveOpen:     {"◆", blue},
+	core.WaveFinished: {"✓", green},
+
+	core.StoryTodo:       {"○", plain}, // also tasks
+	core.StoryInProgress: {"◐", yellow},
+	core.StoryBlocked:    {"✗", red},
+	core.StoryVerifying:  {"◎", magenta},
+	core.StoryCancelled:  {"–", dim},
+
+	core.CheckPending: {"○", dim},
+	core.CheckPassed:  {"✓", green},
+	core.CheckFailed:  {"✗", red},
+
+	core.TaskDoing:   {"◐", yellow},
+	core.TaskSkipped: {"–", dim},
+}
+
+func glyph(status string) string {
+	l := looks[status]
+	return l.style.Render(l.glyph)
+}
+
+func statusText(status string) string {
+	l := looks[status]
+	return l.style.Render(l.glyph + " " + strings.ReplaceAll(status, "_", " "))
+}
+
+// clean makes text written by agents safe to draw: no escape sequences or
+// control characters that could move the cursor or restyle the screen.
+func clean(s string) string {
+	s = strings.ReplaceAll(ansi.Strip(s), "\t", "    ")
+	return strings.Map(func(r rune) rune {
+		if r != '\n' && (r < ' ' || r >= 0x7f && r < 0xa0) {
+			return -1
+		}
+		return r
+	}, s)
+}
+
+// oneLine is clean text with line breaks folded away.
+func oneLine(s string) string { return strings.Join(strings.Fields(clean(s)), " ") }
+
+func ago(t, now time.Time) string {
+	switch d := now.Sub(t); {
+	case t.IsZero():
+		return "never"
+	case d < time.Minute:
+		return "just now"
+	case d < time.Hour:
+		return fmt.Sprintf("%dm ago", int(d.Minutes()))
+	case d < 24*time.Hour:
+		return fmt.Sprintf("%dh ago", int(d.Hours()))
+	case d < 30*24*time.Hour:
+		return fmt.Sprintf("%dd ago", int(d.Hours()/24))
+	}
+	return t.Local().Format("2 Jan 2006")
+}
+
+// bar draws progress as a short line of blocks.
+func bar(done, total, width int) string {
+	if total == 0 {
+		return ""
+	}
+	full := done * width / total
+	return green.Render(strings.Repeat("━", full)) + dim.Render(strings.Repeat("━", width-full))
+}
+
+// fit cuts or pads s to exactly width cells.
+func fit(s string, width int) string {
+	if width <= 0 {
+		return ""
+	}
+	s = ansi.Truncate(s, width, "…")
+	return s + strings.Repeat(" ", max(0, width-ansi.StringWidth(s)))
+}
+
+// spread puts left and right at the two ends of a line. Left gives way first.
+func spread(left, right string, width int) string {
+	if right == "" {
+		return fit(left, width)
+	}
+	return fit(fit(left, width-ansi.StringWidth(right)-1)+" "+right, width)
+}
+
+// panel draws lines inside a titled border, exactly width by height.
+func panel(title string, lines []string, width, height int, focused bool) string {
+	edge := dim
+	if focused {
+		edge = cyan
+	}
+	inner := max(0, width-2)
+	title = ansi.Truncate(" "+title+" ", max(0, inner-1), "…")
+	var b strings.Builder
+	b.WriteString(edge.Render("╭─") + bold.Render(title) +
+		edge.Render(strings.Repeat("─", max(0, inner-1-ansi.StringWidth(title)))+"╮"))
+	for i := range height - 2 {
+		line := ""
+		if i < len(lines) {
+			line = lines[i]
+		}
+		b.WriteString("\n" + edge.Render("│") + fit(line, inner) + edge.Render("│"))
+	}
+	b.WriteString("\n" + edge.Render("╰"+strings.Repeat("─", inner)+"╯"))
+	return b.String()
+}

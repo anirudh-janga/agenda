@@ -1,0 +1,409 @@
+// Package tui is agenda's terminal interface. It reads the database through
+// core, on a timer, and draws what it finds.
+package tui
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/anirudh-janga/agenda/internal/core"
+)
+
+// Options configures the interface.
+type Options struct {
+	Store   *core.Store
+	Refresh time.Duration
+	// Addr is where the MCP server should be listening.
+	Addr string
+}
+
+// Run shows the interface until the user quits.
+func Run(ctx context.Context, o Options) error {
+	_, err := tea.NewProgram(newApp(ctx, o), tea.WithContext(ctx)).Run()
+	return err
+}
+
+// row is one selectable line in a list. Its key identifies it across refreshes.
+type row struct {
+	key         string
+	depth       int
+	branch      bool // has children, whether shown or not
+	left, right string
+}
+
+// screen is one tab: a list on the left, and details of the selected row.
+type screen interface {
+	name() string
+	// rows builds the list from the latest data.
+	rows(a *app) []row
+	// detail describes the selected row.
+	detail(a *app, key string, d *doc)
+	// empty is shown when there are no rows.
+	empty(a *app) string
+	// key handles a key press that the app does not handle itself.
+	key(a *app, key, selected string) tea.Cmd
+	// hints lists the screen's own keys for the footer.
+	hints() string
+}
+
+// list is a screen's cursor and scroll state.
+type list struct {
+	rows     []row
+	cursor   int
+	top      int // first visible row
+	scroll   int // first visible detail line
+	detailed []string
+}
+
+func (l *list) selected() string {
+	if l.cursor < len(l.rows) {
+		return l.rows[l.cursor].key
+	}
+	return ""
+}
+
+type app struct {
+	Options
+	ctx      context.Context
+	now      time.Time
+	screens  []screen
+	lists    []list
+	tab      int
+	inDetail bool
+	help     bool
+	width    int
+	height   int
+	data     data
+	loaded   bool
+	err      error
+}
+
+// data is one consistent-enough picture of the database.
+type data struct {
+	plans    []*core.Plan
+	activity []*core.Activity
+	// about is the row that activity belongs to.
+	about  string
+	server bool
+}
+
+type loadedMsg struct {
+	data
+	err error
+	at  time.Time
+}
+
+type tickMsg struct{}
+
+func newApp(ctx context.Context, o Options) *app {
+	a := &app{Options: o, ctx: ctx, screens: []screen{newPlans()}}
+	a.lists = make([]list, len(a.screens))
+	return a
+}
+
+func (a *app) Init() tea.Cmd { return tea.Batch(a.load(), a.tick()) }
+
+func (a *app) tick() tea.Cmd {
+	return tea.Tick(a.Refresh, func(time.Time) tea.Msg { return tickMsg{} })
+}
+
+// load reads everything the screens show. It runs outside the update loop, so
+// it only touches values copied here.
+func (a *app) load() tea.Cmd {
+	ctx, store, addr := a.ctx, a.Store, a.Addr
+	about := a.lists[0].selected()
+	return func() tea.Msg {
+		m := loadedMsg{at: time.Now()}
+		m.server = serverUp(ctx, addr)
+		m.about = about
+		if m.plans, m.err = store.Plans(ctx, core.PlanDraft, core.PlanActive, core.PlanPaused, core.PlanDone, core.PlanArchived); m.err != nil {
+			return m
+		}
+		switch kind, id := parseKey(about); kind {
+		case planKey:
+			m.activity, m.err = store.PlanActivity(ctx, id, 30)
+		case storyKey:
+			m.activity, m.err = store.StoryActivity(ctx, id, 50)
+		}
+		return m
+	}
+}
+
+func serverUp(ctx context.Context, addr string) bool {
+	ctx, cancel := context.WithTimeout(ctx, 300*time.Millisecond)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, "GET", "http://"+addr+"/healthz", nil)
+	if err != nil {
+		return false
+	}
+	// No proxy: this is a server on this machine.
+	res, err := (&http.Transport{DisableKeepAlives: true}).RoundTrip(req)
+	if err != nil {
+		return false
+	}
+	res.Body.Close()
+	return res.StatusCode == http.StatusOK
+}
+
+func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	before := a.lists[0].selected()
+	var cmd tea.Cmd
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		a.width, a.height = msg.Width, msg.Height
+	case tickMsg:
+		return a, tea.Batch(a.load(), a.tick())
+	case loadedMsg:
+		if msg.at.Before(a.now) {
+			break // a slower read that a newer one overtook
+		}
+		a.err, a.now = msg.err, msg.at
+		if msg.err == nil {
+			a.data, a.loaded = msg.data, true
+		}
+	case tea.KeyPressMsg:
+		cmd = a.key(msg.String())
+	}
+	a.rebuild()
+	if after := a.lists[0].selected(); after != before {
+		// Show the new selection's history now rather than at the next tick.
+		cmd = tea.Batch(cmd, a.load())
+	}
+	return a, cmd
+}
+
+func (a *app) key(k string) tea.Cmd {
+	if k == "ctrl+c" || k == "q" {
+		return tea.Quit
+	}
+	if a.help {
+		a.help = false
+		return nil
+	}
+	l := &a.lists[a.tab]
+	page := max(1, a.bodyHeight()-3)
+	move := 0
+	switch k {
+	case "?":
+		a.help = true
+	case "tab", "shift+tab":
+		a.inDetail = !a.inDetail
+	case "esc":
+		a.inDetail = false
+	case "up", "k":
+		move = -1
+	case "down", "j":
+		move = 1
+	case "pgup", "ctrl+u":
+		move = -page
+	case "pgdown", "ctrl+d":
+		move = page
+	case "home", "g":
+		move = -1 << 30
+	case "end", "G":
+		move = 1 << 30
+	default:
+		if n := int(k[0] - '1'); len(k) == 1 && n >= 0 && n < len(a.screens) {
+			a.tab, a.inDetail = n, false
+			return nil
+		}
+		return a.screens[a.tab].key(a, k, l.selected())
+	}
+	if a.inDetail {
+		l.scroll += move
+	} else if move != 0 {
+		l.cursor, l.scroll = min(max(l.cursor+move, 0), max(0, len(l.rows)-1)), 0
+	}
+	return nil
+}
+
+// jump selects the row with the given key, if it is there.
+func (a *app) jump(key string) {
+	l := &a.lists[a.tab]
+	for i, r := range l.rows {
+		if r.key == key {
+			l.cursor, l.scroll = i, 0
+		}
+	}
+}
+
+// rebuild derives rows, details and scroll positions from the current state.
+func (a *app) rebuild() {
+	if a.width == 0 || !a.loaded {
+		return
+	}
+	l := &a.lists[a.tab]
+	key := l.selected()
+	l.rows = a.screens[a.tab].rows(a)
+	l.cursor = min(l.cursor, max(0, len(l.rows)-1))
+	for i, r := range l.rows {
+		if r.key == key {
+			l.cursor = i // follow the row when others appear above it
+		}
+	}
+	visible := a.bodyHeight() - 2
+	l.top = max(min(l.top, l.cursor), l.cursor-visible+1, 0)
+	l.top = min(l.top, max(0, len(l.rows)-visible))
+
+	_, right := a.split()
+	d := doc{width: max(1, right-4)}
+	if key := l.selected(); key != "" {
+		a.screens[a.tab].detail(a, key, &d)
+	}
+	l.detailed = d.lines
+	l.scroll = max(0, min(l.scroll, len(l.detailed)-visible))
+}
+
+// narrow terminals show one pane at a time.
+func (a *app) narrow() bool { return a.width < 70 }
+
+func (a *app) split() (left, right int) {
+	if a.narrow() {
+		return a.width, a.width
+	}
+	left = a.width * 9 / 20
+	return left, a.width - left
+}
+
+func (a *app) bodyHeight() int { return a.height - 2 }
+
+func (a *app) View() tea.View {
+	v := tea.NewView(a.render())
+	v.AltScreen = true
+	v.WindowTitle = "agenda"
+	return v
+}
+
+func (a *app) render() string {
+	switch {
+	case a.width == 0:
+		return ""
+	case a.width < 30 || a.height < 8:
+		return fit("agenda needs a bigger window", a.width)
+	case !a.loaded && a.err == nil:
+		return "Loading…"
+	}
+	body := a.body()
+	if a.help {
+		body = panel("Help", strings.Split(helpText, "\n"), a.width, a.bodyHeight(), true)
+	}
+	return a.header() + "\n" + body + "\n" + a.footer()
+}
+
+func (a *app) header() string {
+	left := badge.Render(" agenda ")
+	for i, s := range a.screens {
+		label := fmt.Sprintf(" %d %s ", i+1, s.name())
+		if i == a.tab {
+			left += bold.Underline(true).Render(label)
+		} else {
+			left += dim.Render(label)
+		}
+	}
+	right := red.Render("○ server off")
+	if a.data.server {
+		right = green.Render("●") + dim.Render(" "+a.Addr)
+	}
+	return spread(left, right+" ", a.width)
+}
+
+func (a *app) footer() string {
+	if a.err != nil {
+		return fit(red.Render(" "+oneLine(a.err.Error())), a.width)
+	}
+	hints := a.screens[a.tab].hints()
+	if a.inDetail {
+		hints = "↑↓ scroll  tab back to list"
+	}
+	return spread(dim.Render(" "+hints), dim.Render("? help  q quit "), a.width)
+}
+
+func (a *app) body() string {
+	l := &a.lists[a.tab]
+	left, right := a.split()
+	height := a.bodyHeight()
+	if len(l.rows) == 0 {
+		d := doc{width: a.width - 4}
+		d.text(plain, a.screens[a.tab].empty(a))
+		return panel(a.screens[a.tab].name(), pad(d.lines), a.width, height, true)
+	}
+
+	var lines []string
+	for i := l.top; i < len(l.rows) && len(lines) < height-2; i++ {
+		lines = append(lines, a.line(l.rows[i], i == l.cursor, left-2))
+	}
+	listTitle := fmt.Sprintf("%s %d/%d", a.screens[a.tab].name(), l.cursor+1, len(l.rows))
+	details := func() string {
+		title := "Details"
+		if hidden := len(l.detailed) - (height - 2); hidden > 0 {
+			title += fmt.Sprintf(" %d%%", l.scroll*100/hidden)
+		}
+		return panel(title, pad(l.detailed[l.scroll:]), right, height, a.inDetail)
+	}
+	if a.narrow() {
+		if a.inDetail {
+			return details()
+		}
+		return panel(listTitle, lines, left, height, true)
+	}
+	return joinSides(panel(listTitle, lines, left, height, !a.inDetail), details())
+}
+
+func (a *app) line(r row, selected bool, width int) string {
+	marker := "  "
+	if r.branch {
+		marker = "▸ "
+		if a.isOpen(r.key) {
+			marker = "▾ "
+		}
+	}
+	indent := " " + strings.Repeat("  ", r.depth)
+	if !selected {
+		return spread(indent+dim.Render(marker)+r.left, r.right, width-1)
+	}
+	// Colors inside the line would cut holes in the highlight.
+	style := cursor
+	if a.inDetail {
+		style = resting
+	}
+	return style.Render(spread(indent+marker+ansi.Strip(r.left), ansi.Strip(r.right), width-1) + " ")
+}
+
+func pad(lines []string) []string {
+	out := make([]string, len(lines))
+	for i, l := range lines {
+		out[i] = " " + l
+	}
+	return out
+}
+
+func joinSides(left, right string) string {
+	l, r := strings.Split(left, "\n"), strings.Split(right, "\n")
+	for i := range l {
+		l[i] += r[i]
+	}
+	return strings.Join(l, "\n")
+}
+
+const helpText = `
+ Moving
+   ↑ ↓  or  j k      move the selection
+   → ←  or  l h      open and close
+   enter             open or close
+   E  C              open or close everything
+   g  G              first and last
+   PgUp PgDn         one page
+   tab               switch between the list and the details
+
+ Marks
+   ○ to do   ◐ in progress   ◎ verifying   ✓ done
+   ✗ blocked or failed   – cancelled or skipped
+   ◌ draft plan   ● active plan   ‖ paused plan
+
+ Press any key to close.`
