@@ -29,12 +29,17 @@ func Run(ctx context.Context, o Options) error {
 	return err
 }
 
-// row is one selectable line in a list. Its key identifies it across refreshes.
+// rowHeight is how many lines every row takes: its title, then its state.
+const rowHeight = 2
+
+// row is one selectable entry in a list. Its key identifies it across refreshes.
 type row struct {
-	key         string
-	depth       int
-	branch      bool // has children, whether shown or not
-	left, right string
+	key    string
+	depth  int
+	branch bool   // has children, whether shown or not
+	mark   string // one cell, drawn before the title
+	title  string
+	facts  string // from dots, drawn under the title
 }
 
 // screen is one tab: a list, and a dialog with the details of the selected row.
@@ -262,7 +267,10 @@ func (a *app) key(k string) tea.Cmd {
 			return nil // these change the list, which is out of reach
 		}
 	}
-	page := max(1, a.bodyHeight()-3)
+	page := max(1, a.visibleRows()-1)
+	if a.dialog {
+		page = max(1, a.bodyHeight()-3)
+	}
 	move := 0
 	switch k {
 	case "?":
@@ -313,7 +321,7 @@ func (a *app) rebuild() {
 			l.cursor = i // follow the row when others appear above it
 		}
 	}
-	visible := a.bodyHeight() - 2
+	visible := a.visibleRows()
 	l.top = max(min(l.top, l.cursor), l.cursor-visible+1, 0)
 	l.top = min(l.top, max(0, len(l.rows)-visible))
 
@@ -344,6 +352,9 @@ func (a *app) dialogSize() (width, height int) {
 }
 
 func (a *app) bodyHeight() int { return a.height - 2 }
+
+// visibleRows is how many rows fit in the list in full.
+func (a *app) visibleRows() int { return max(1, (a.bodyHeight()-2)/rowHeight) }
 
 func (a *app) View() tea.View {
 	v := tea.NewView(a.render())
@@ -422,7 +433,7 @@ func (a *app) body() string {
 
 	var lines []string
 	for i := l.top; i < len(l.rows) && len(lines) < height-2; i++ {
-		lines = append(lines, a.line(l.rows[i], i == l.cursor, a.width-2))
+		lines = append(lines, a.lines(l.rows[i], i == l.cursor, a.width-2)...)
 	}
 	listTitle := fmt.Sprintf("%s %d/%d", a.screens[a.tab].name(), l.cursor+1, len(l.rows))
 	list := panel(listTitle, lines, a.width, height, !a.dialog)
@@ -437,7 +448,7 @@ func (a *app) body() string {
 	return overlay(list, panel(title, pad(l.detailed[l.scroll:]), width, min(tallest, len(l.detailed)+2), true))
 }
 
-func (a *app) line(r row, selected bool, width int) string {
+func (a *app) lines(r row, selected bool, width int) []string {
 	marker := "  "
 	if r.branch {
 		marker = "▸ "
@@ -446,11 +457,15 @@ func (a *app) line(r row, selected bool, width int) string {
 		}
 	}
 	indent := " " + strings.Repeat("  ", r.depth)
+	under := indent + strings.Repeat(" ", ansi.StringWidth(marker+r.mark)+1)
 	if !selected {
-		return spread(indent+dim.Render(marker)+r.left, r.right, width-1)
+		return []string{fit(indent+dim.Render(marker)+r.mark+" "+r.title, width-1), fit(under+r.facts, width-1)}
 	}
-	// Colors inside the line would cut holes in the highlight.
-	return cursor.Render(spread(indent+marker+ansi.Strip(r.left), ansi.Strip(r.right), width-1) + " ")
+	// Colors inside the lines would cut holes in the highlight.
+	return []string{
+		cursor.Render(fit(indent+marker+ansi.Strip(r.mark+" "+r.title), width-1) + " "),
+		cursor.Bold(false).Render(fit(under+ansi.Strip(r.facts), width-1) + " "),
+	}
 }
 
 func pad(lines []string) []string {

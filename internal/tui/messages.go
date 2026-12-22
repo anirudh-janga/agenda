@@ -59,16 +59,21 @@ func (messages) rows(a *app) []row {
 	})
 	var rows []row
 	for _, m := range list {
-		_, mark := delivery(m)
+		status, mark := delivery(m)
 		style := plain
 		if needsYou(m) {
 			style = bold
 		}
 		rows = append(rows, row{key: makeKey(messageKey, m.ID),
-			left:  mark + " " + cyan.Render(oneLine(m.Sender)) + dim.Render(" → ") + cyan.Render(oneLine(m.Recipient)) + "  " + style.Render(oneLine(m.Subject)),
-			right: dim.Render(ago(m.SentAt, a.now))})
+			mark: mark, title: style.Render(oneLine(m.Subject)),
+			facts: dots(route(m), status, ago(m.SentAt, a.now))})
 	}
 	return rows
+}
+
+// route is who wrote to whom.
+func route(m *core.Message) string {
+	return cyan.Render(oneLine(m.Sender)) + dim.Render(" → ") + cyan.Render(oneLine(m.Recipient))
 }
 
 func (a *app) message(key string) *core.Message {
@@ -86,13 +91,13 @@ func (messages) detail(a *app, key string, d *doc) {
 	if m == nil {
 		return
 	}
-	state, mark := delivery(m)
-	d.text(bold, m.Subject)
-	d.raw(cyan.Render(oneLine(m.Sender)) + dim.Render(" → ") + cyan.Render(oneLine(m.Recipient)) + dim.Render("  "+ago(m.SentAt, a.now)))
-	d.raw(mark + " " + state)
+	status, mark := delivery(m)
+	about := ""
 	if m.StoryID != 0 {
-		d.text(dim, fmt.Sprintf("About story %d", m.StoryID))
+		about = fmt.Sprintf("about story %d", m.StoryID)
 	}
+	d.text(bold, m.Subject)
+	d.facts(route(m), mark+" "+status, ago(m.SentAt, a.now), about)
 	d.raw("")
 	d.text(plain, m.Body)
 	d.section("Ack note", m.AckNote)
@@ -176,13 +181,25 @@ func (agents) empty(a *app) string {
 func (agents) rows(a *app) []row {
 	var rows []row
 	for _, ag := range a.data.agents {
-		mark := dim.Render("○")
-		if a.now.Sub(ag.LastSeen) < activeFor {
-			mark = green.Render("●")
+		mark, status := agentState(a, ag)
+		holding, waiting := "", ""
+		if n := len(ag.Stories); n > 0 {
+			holding = "holding " + count(n, "story")
 		}
-		rows = append(rows, row{key: "a" + ag.Name, left: mark + " " + oneLine(ag.Name), right: dim.Render(ago(ag.LastSeen, a.now))})
+		if ag.Waiting > 0 {
+			waiting = count(ag.Waiting, "message") + " to ack"
+		}
+		rows = append(rows, row{key: "a" + ag.Name, mark: mark, title: oneLine(ag.Name),
+			facts: dots(status, "seen "+ago(ag.LastSeen, a.now), holding, waiting)})
 	}
 	return rows
+}
+
+func agentState(a *app, ag *core.Agent) (mark, status string) {
+	if a.now.Sub(ag.LastSeen) < activeFor {
+		return green.Render("●"), green.Render("active")
+	}
+	return dim.Render("○"), dim.Render("quiet")
 }
 
 func (agents) detail(a *app, key string, d *doc) {
@@ -191,8 +208,8 @@ func (agents) detail(a *app, key string, d *doc) {
 			continue
 		}
 		d.text(bold, ag.Name)
-		d.text(dim, "Last seen "+ago(ag.LastSeen, a.now))
-		d.raw(fmt.Sprintf("%d messages waiting for an ack", ag.Waiting))
+		mark, status := agentState(a, ag)
+		d.facts(mark+" "+status, "seen "+ago(ag.LastSeen, a.now), count(ag.Waiting, "message")+" to ack")
 		d.heading("Holding")
 		if len(ag.Stories) == 0 {
 			d.text(dim, "Nothing")
