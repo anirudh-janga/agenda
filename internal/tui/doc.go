@@ -54,10 +54,19 @@ func (d *doc) facts(parts ...string) {
 	}
 }
 
-// entry adds one thing of a list, with its state on the lines under it.
+// entry adds one thing of a list and its state. A single fact goes next to the
+// title if there is room, and anything more goes under it.
 func (d *doc) entry(mark, title string, facts ...string) {
 	d.item(mark+" ", plain, title)
 	facts = slices.DeleteFunc(facts, func(s string) bool { return strings.TrimSpace(s) == "" })
+	if len(facts) == 1 {
+		last := &d.lines[len(d.lines)-1]
+		next := *last + dim.Render(dot+oneLine(facts[0]))
+		if ansi.StringWidth(next) <= d.width {
+			*last = next
+			return
+		}
+	}
 	if len(facts) > 0 {
 		d.item("  ", dim, strings.Join(facts, dot))
 	}

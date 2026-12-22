@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -29,9 +30,6 @@ func Run(ctx context.Context, o Options) error {
 	return err
 }
 
-// rowHeight is how many lines every row takes: its title, then its state.
-const rowHeight = 2
-
 // row is one selectable entry in a list. Its key identifies it across refreshes.
 type row struct {
 	key    string
@@ -39,7 +37,15 @@ type row struct {
 	branch bool   // has children, whether shown or not
 	mark   string // one cell, drawn before the title
 	title  string
-	facts  string // from dots, drawn under the title
+	facts  string // from dots
+}
+
+// height is 2 when the facts go under the title. A single fact goes next to it.
+func (r row) height() int {
+	if strings.Contains(ansi.Strip(r.facts), dot) {
+		return 2
+	}
+	return 1
 }
 
 // screen is one tab: a list, and a dialog with the details of the selected row.
@@ -64,6 +70,37 @@ type list struct {
 	top      int // first visible row
 	scroll   int // first visible detail line
 	detailed []string
+}
+
+// follow scrolls as little as needed to show the selected row in full, and
+// leaves no space at the end that rows above could fill.
+func (l *list) follow(height int) {
+	l.top = max(0, min(l.top, l.cursor))
+	used := 0
+	for _, r := range l.rows[l.top:min(l.cursor+1, len(l.rows))] {
+		used += r.height()
+	}
+	for ; used > height && l.top < l.cursor; l.top++ {
+		used -= l.rows[l.top].height()
+	}
+	for _, r := range l.rows[min(l.cursor+1, len(l.rows)):] {
+		used += r.height()
+	}
+	for ; l.top > 0 && used+l.rows[l.top-1].height() <= height; l.top-- {
+		used += l.rows[l.top-1].height()
+	}
+}
+
+// page is how many rows to move so that one stays in view.
+func (l *list) page(height int) int {
+	n := 0
+	for _, r := range l.rows[l.top:] {
+		if height -= r.height(); height < 0 {
+			break
+		}
+		n++
+	}
+	return max(1, n-1)
 }
 
 func (l *list) selected() string {
@@ -267,7 +304,7 @@ func (a *app) key(k string) tea.Cmd {
 			return nil // these change the list, which is out of reach
 		}
 	}
-	page := max(1, a.visibleRows()-1)
+	page := l.page(a.bodyHeight() - 2)
 	if a.dialog {
 		page = max(1, a.bodyHeight()-3)
 	}
@@ -321,9 +358,7 @@ func (a *app) rebuild() {
 			l.cursor = i // follow the row when others appear above it
 		}
 	}
-	visible := a.visibleRows()
-	l.top = max(min(l.top, l.cursor), l.cursor-visible+1, 0)
-	l.top = min(l.top, max(0, len(l.rows)-visible))
+	l.follow(a.bodyHeight() - 2)
 
 	if l.selected() != key {
 		a.dialog = false // the row it described is gone
@@ -352,9 +387,6 @@ func (a *app) dialogSize() (width, height int) {
 }
 
 func (a *app) bodyHeight() int { return a.height - 2 }
-
-// visibleRows is how many rows fit in the list in full.
-func (a *app) visibleRows() int { return max(1, (a.bodyHeight()-2)/rowHeight) }
 
 func (a *app) View() tea.View {
 	v := tea.NewView(a.render())
@@ -431,9 +463,10 @@ func (a *app) body() string {
 		return panel(a.screens[a.tab].name(), pad(d.lines), a.width, height, true)
 	}
 
+	tree := slices.ContainsFunc(l.rows, func(r row) bool { return r.branch })
 	var lines []string
 	for i := l.top; i < len(l.rows) && len(lines) < height-2; i++ {
-		lines = append(lines, a.lines(l.rows[i], i == l.cursor, a.width-2)...)
+		lines = append(lines, a.lines(l.rows[i], i == l.cursor, tree, a.width-2)...)
 	}
 	listTitle := fmt.Sprintf("%s %d/%d", a.screens[a.tab].name(), l.cursor+1, len(l.rows))
 	list := panel(listTitle, lines, a.width, height, !a.dialog)
@@ -448,24 +481,31 @@ func (a *app) body() string {
 	return overlay(list, panel(title, pad(l.detailed[l.scroll:]), width, min(tallest, len(l.detailed)+2), true))
 }
 
-func (a *app) lines(r row, selected bool, width int) []string {
-	marker := "  "
+func (a *app) lines(r row, selected, tree bool, width int) []string {
+	bar, title := " ", r.title
+	if selected {
+		bar, title = cyan.Render("▎"), bold.Render(ansi.Strip(r.title))
+	}
+	marker := ""
+	if tree {
+		marker = "  "
+	}
 	if r.branch {
 		marker = "▸ "
 		if a.isOpen(r.key) {
 			marker = "▾ "
 		}
 	}
-	indent := " " + strings.Repeat("  ", r.depth)
-	under := indent + strings.Repeat(" ", ansi.StringWidth(marker+r.mark)+1)
-	if !selected {
-		return []string{fit(indent+dim.Render(marker)+r.mark+" "+r.title, width-1), fit(under+r.facts, width-1)}
+	indent := strings.Repeat("  ", r.depth)
+	first := bar + indent + dim.Render(marker) + r.mark + " "
+	if r.height() == 1 {
+		// The title gives way, so that the state stays in view.
+		facts := dim.Render(dot) + r.facts
+		room := max(0, width-1-ansi.StringWidth(first+facts))
+		return []string{fit(first+ansi.Truncate(title, room, "…")+facts, width)}
 	}
-	// Colors inside the lines would cut holes in the highlight.
-	return []string{
-		cursor.Render(fit(indent+marker+ansi.Strip(r.mark+" "+r.title), width-1) + " "),
-		cursor.Bold(false).Render(fit(under+ansi.Strip(r.facts), width-1) + " "),
-	}
+	under := bar + strings.Repeat(" ", ansi.StringWidth(first)-1)
+	return []string{fit(first+title, width-1), fit(under+r.facts, width-1)}
 }
 
 func pad(lines []string) []string {

@@ -348,6 +348,6 @@ func (p *plans) activity(a *app, key string, d *doc) {
 		if e.Kind == "note" {
 			mark = cyan.Render("✎")
 		}
-		d.entry(mark, e.Text, oneLine(e.Actor), ago(e.At, a.now))
+		d.entry(mark, e.Text, oneLine(e.Actor)+dot+ago(e.At, a.now))
 	}
 }
