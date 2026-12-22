@@ -77,6 +77,9 @@ type app struct {
 	tab      int
 	inDetail bool
 	help     bool
+	form     *form  // open dialog, or nil
+	notice   string // result of the last action, shown until the next key
+	failed   bool   // the notice is an error
 	width    int
 	height   int
 	data     data
@@ -87,6 +90,8 @@ type app struct {
 // data is one consistent-enough picture of the database.
 type data struct {
 	plans    []*core.Plan
+	messages []*core.Message
+	agents   []*core.Agent
 	activity []*core.Activity
 	// about is the row that activity belongs to.
 	about  string
@@ -101,8 +106,21 @@ type loadedMsg struct {
 
 type tickMsg struct{}
 
+// doneMsg reports the result of something the user asked for.
+type doneMsg struct {
+	notice string
+	err    error
+}
+
+// activeFor is how recently an agent must have called to count as online. It
+// is longer than an agent waits on its inbox.
+const activeFor = 2 * time.Minute
+
+// messageLimit bounds the history that the messages screen shows.
+const messageLimit = 500
+
 func newApp(ctx context.Context, o Options) *app {
-	a := &app{Options: o, ctx: ctx, screens: []screen{newPlans()}}
+	a := &app{Options: o, ctx: ctx, screens: []screen{newPlans(), messages{}, agents{}}}
 	a.lists = make([]list, len(a.screens))
 	return a
 }
@@ -123,6 +141,12 @@ func (a *app) load() tea.Cmd {
 		m.server = serverUp(ctx, addr)
 		m.about = about
 		if m.plans, m.err = store.Plans(ctx, core.PlanDraft, core.PlanActive, core.PlanPaused, core.PlanDone, core.PlanArchived); m.err != nil {
+			return m
+		}
+		if m.messages, m.err = store.Messages(ctx, "", messageLimit); m.err != nil {
+			return m
+		}
+		if m.agents, m.err = store.Agents(ctx); m.err != nil {
 			return m
 		}
 		switch kind, id := parseKey(about); kind {
@@ -167,8 +191,31 @@ func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err == nil {
 			a.data, a.loaded = msg.data, true
 		}
+	case doneMsg:
+		a.notice, a.failed = msg.notice, msg.err != nil
+		if a.failed {
+			a.notice = msg.err.Error()
+		}
+		if a.form != nil && a.form.sending {
+			if a.form.sending = false; !a.failed {
+				a.form = nil
+			}
+		}
+		cmd = a.load()
 	case tea.KeyPressMsg:
-		cmd = a.key(msg.String())
+		a.notice = ""
+		if msg.String() == "ctrl+c" {
+			return a, tea.Quit
+		}
+		if a.form != nil {
+			cmd = a.updateForm(msg)
+		} else {
+			cmd = a.key(msg.String())
+		}
+	default: // such as pasted text and the blinking of the text cursor
+		if a.form != nil {
+			cmd = a.updateForm(msg)
+		}
 	}
 	a.rebuild()
 	if after := a.lists[0].selected(); after != before {
@@ -178,8 +225,26 @@ func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return a, cmd
 }
 
+func (a *app) updateForm(msg tea.Msg) tea.Cmd {
+	cancelled, cmd := a.form.update(msg)
+	if cancelled {
+		a.form = nil
+	}
+	return cmd
+}
+
+// do runs an action outside the update loop and shows how it went.
+func (a *app) do(notice string, action func() error) tea.Cmd {
+	return func() tea.Msg { return doneMsg{notice, action()} }
+}
+
+// say shows a notice.
+func (a *app) say(notice string) tea.Cmd {
+	return func() tea.Msg { return doneMsg{notice: notice} }
+}
+
 func (a *app) key(k string) tea.Cmd {
-	if k == "ctrl+c" || k == "q" {
+	if k == "q" {
 		return tea.Quit
 	}
 	if a.help {
@@ -290,7 +355,9 @@ func (a *app) render() string {
 		return "Loading…"
 	}
 	body := a.body()
-	if a.help {
+	if a.form != nil {
+		body = a.form.render(a.width, a.bodyHeight())
+	} else if a.help {
 		body = panel("Help", strings.Split(helpText, "\n"), a.width, a.bodyHeight(), true)
 	}
 	return a.header() + "\n" + body + "\n" + a.footer()
@@ -300,6 +367,9 @@ func (a *app) header() string {
 	left := badge.Render(" agenda ")
 	for i, s := range a.screens {
 		label := fmt.Sprintf(" %d %s ", i+1, s.name())
+		if n := a.waiting(); n > 0 && s.name() == "Messages" {
+			label = fmt.Sprintf(" %d %s (%d) ", i+1, s.name(), n)
+		}
 		if i == a.tab {
 			left += bold.Underline(true).Render(label)
 		} else {
@@ -316,6 +386,16 @@ func (a *app) header() string {
 func (a *app) footer() string {
 	if a.err != nil {
 		return fit(red.Render(" "+oneLine(a.err.Error())), a.width)
+	}
+	if a.notice != "" {
+		style := green
+		if a.failed {
+			style = red
+		}
+		return fit(style.Render(" "+oneLine(a.notice)), a.width)
+	}
+	if a.form != nil {
+		return fit(dim.Render(" ctrl+s send  tab next field  esc cancel"), a.width)
 	}
 	hints := a.screens[a.tab].hints()
 	if a.inDetail {
@@ -392,6 +472,11 @@ func joinSides(left, right string) string {
 }
 
 const helpText = `
+ Acting
+   a  p              activate or pause the selected plan
+   u                 unblock the selected story
+   c  r  a           on messages: compose, reply, ack
+
  Moving
    ↑ ↓  or  j k      move the selection
    → ←  or  l h      open and close
@@ -400,6 +485,7 @@ const helpText = `
    g  G              first and last
    PgUp PgDn         one page
    tab               switch between the list and the details
+   1  2  3           switch screens
 
  Marks
    ○ to do   ◐ in progress   ◎ verifying   ✓ done

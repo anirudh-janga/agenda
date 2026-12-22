@@ -263,13 +263,11 @@ func (s *Store) BlockStory(ctx context.Context, agent string, storyID int64, rea
 		if err := tx.QueryRow("SELECT created_by FROM plans WHERE id = ?", b.PlanID).Scan(&planner); err != nil {
 			return err
 		}
-		if planner == agent {
-			planner = ""
-		}
 		return errors.Join(
 			s.log(tx, b.PlanID, storyID, agent, "story_blocked", reason),
-			s.notify(tx, b.PlanID, storyID, fmt.Sprintf("Story %d is blocked", storyID),
-				fmt.Sprintf("%s cannot go on with %q:\n%s", agent, b.Story.Title, reason), User, planner))
+			// From the agent rather than agenda, so that a reply reaches it.
+			s.tell(tx, agent, b.PlanID, storyID, fmt.Sprintf("Story %d is blocked", storyID),
+				fmt.Sprintf("I cannot go on with %q:\n%s", b.Story.Title, reason), User, planner))
 	})
 }
 
@@ -461,7 +459,7 @@ func (s *Store) closeStory(tx *sql.Tx, actor string, b *Brief, status, text stri
 			return err
 		}
 		if plan.Status == PlanActive {
-			return s.announceWave(tx, plan.ID)
+			return s.announceWave(tx, plan.ID, false)
 		}
 	}
 	return nil

@@ -34,6 +34,17 @@ func start(t *testing.T, width, height int) harness {
 
 func (h harness) refresh() { h.t.Helper(); h.Update(h.load()()) }
 
+// run sends a message, and the result of any action it starts.
+func (h harness) run(msg tea.Msg) {
+	_, cmd := h.Update(msg)
+	if cmd == nil || h.form != nil && !h.form.sending {
+		return // an open form only starts its cursor blinking
+	}
+	if done, ok := cmd().(doneMsg); ok {
+		h.Update(done)
+	}
+}
+
 func (h harness) press(keys ...string) {
 	for _, k := range keys {
 		msg := tea.KeyPressMsg{Text: k, Code: []rune(k)[0]}
@@ -46,10 +57,12 @@ func (h harness) press(keys ...string) {
 			msg = tea.KeyPressMsg{Code: tea.KeyTab}
 		case "enter":
 			msg = tea.KeyPressMsg{Code: tea.KeyEnter}
+		case "ctrl+s":
+			msg = tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl}
 		case "esc":
 			msg = tea.KeyPressMsg{Code: tea.KeyEscape}
 		}
-		h.Update(msg)
+		h.run(msg)
 	}
 	h.refresh()
 }
@@ -197,5 +210,98 @@ func TestFilterHidesArchivedPlans(t *testing.T) {
 	h.refresh()
 	h.see("No open plans")
 	h.press("f", "f")
-	h.see("Alpha", "filter: archived")
+	h.see("Alpha", "show: archived")
+}
+
+func (h harness) typeText(s string) {
+	for _, r := range s {
+		h.run(tea.KeyPressMsg{Text: string(r), Code: r})
+	}
+}
+
+func TestMessageRoundTrip(t *testing.T) {
+	h := start(t, 100, 30)
+	ctx := t.Context()
+	if err := h.Store.Seen(ctx, "bob"); err != nil {
+		t.Fatal(err)
+	}
+	h.press("2")
+	h.see("No messages yet")
+	h.press("c")
+	h.see("New message", "Agents: bob")
+	h.wellFormed()
+	h.typeText("bob")
+	h.press("tab")
+	h.typeText("quick question")
+	h.press("enter")
+	h.typeText("Are you stuck?")
+	h.press("ctrl+s")
+	h.see("Sent", "user → bob", "quick question", "sent, not read")
+
+	in, err := h.Store.Inbox(ctx, "bob", 0)
+	if err != nil || len(in) != 1 || in[0].Body != "Are you stuck?" {
+		t.Fatalf("unexpected inbox %+v, %v", in, err)
+	}
+	h.refresh()
+	h.see("read, not acked")
+	if err := h.Store.Ack(ctx, "bob", []int64{in[0].ID}, "all good"); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
+	h.see("✓ acked", "all good")
+}
+
+func TestReplyAcksAndReachesTheAgent(t *testing.T) {
+	h := start(t, 100, 30)
+	h.create(newPlan("Alpha", "one"))
+	b, err := h.Store.ClaimNext(t.Context(), "bob", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.Store.BlockStory(t.Context(), "bob", b.Story.ID, "Which color?"); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
+	h.see("Messages (1)")
+	h.press("2", "r")
+	h.press("ctrl+s")
+	h.see("body is required", "Reply") // refused, and still open
+	h.typeText("Blue")
+	h.press("ctrl+s")
+	h.see("user → bob  Re: Story", "replied")
+	if h.waiting() != 0 {
+		t.Error("replying did not ack the original")
+	}
+}
+
+func TestPlanActionsAndUnblock(t *testing.T) {
+	h := start(t, 120, 30)
+	n := newPlan("Alpha", "one")
+	n.Activate = false
+	h.create(n)
+	h.press("p")
+	h.see("cannot become paused")
+	h.press("a")
+	h.see("Alpha is now active")
+	b, err := h.Store.ClaimNext(t.Context(), "bob", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.Store.BlockStory(t.Context(), "bob", b.Story.ID, "Which color?"); err != nil {
+		t.Fatal(err)
+	}
+	h.press("u")
+	h.see("Select a blocked story")
+	h.press("j", "right", "j")
+	h.see("Which color?")
+	h.press("u")
+	h.typeText("Blue")
+	h.wellFormed()
+	h.press("ctrl+s")
+	b, err = h.Store.ClaimNext(t.Context(), "carol", 0)
+	if err != nil || len(b.Notes) == 0 || b.Notes[0].Text != "Blue" {
+		t.Fatalf("the answer did not reach the next worker: %+v, %v", b, err)
+	}
+	h.press("3")
+	h.see("No agent has connected")
 }

@@ -222,13 +222,18 @@ func (s *Store) answer(tx *sql.Tx, id int64, sender string, n NewMessage) error 
 
 // notify sends a message from agenda, once to each distinct recipient.
 func (s *Store) notify(tx *sql.Tx, planID, storyID int64, subject, body string, to ...string) error {
-	sent := map[string]bool{"": true, System: true}
+	return s.tell(tx, System, planID, storyID, subject, body, to...)
+}
+
+// tell sends a message from sender, once to each distinct other recipient.
+func (s *Store) tell(tx *sql.Tx, sender string, planID, storyID int64, subject, body string, to ...string) error {
+	sent := map[string]bool{"": true, System: true, sender: true}
 	for _, name := range to {
 		if sent[name] {
 			continue
 		}
 		sent[name] = true
-		if _, err := s.deliver(tx, &Message{Sender: System, Recipient: name, Subject: subject, Body: body, PlanID: planID, StoryID: storyID}); err != nil {
+		if _, err := s.deliver(tx, &Message{Sender: sender, Recipient: name, Subject: subject, Body: body, PlanID: planID, StoryID: storyID}); err != nil {
 			return err
 		}
 	}

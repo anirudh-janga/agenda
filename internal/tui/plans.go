@@ -51,7 +51,7 @@ func newPlans() *plans { return &plans{open: map[string]bool{}} }
 
 func (p *plans) name() string { return "Plans" }
 func (p *plans) hints() string {
-	return "↑↓ move  ←→ close/open  f filter: " + planFilters[p.filter].name
+	return "←→ close/open  a activate  p pause  u unblock  f show: " + planFilters[p.filter].name
 }
 
 func (p *plans) empty(a *app) string {
@@ -127,6 +127,32 @@ func (p *plans) rows(a *app) []row {
 func (p *plans) key(a *app, key, selected string) tea.Cmd {
 	l := &a.lists[a.tab]
 	switch key {
+	case "a", "p":
+		status := map[string]string{"a": core.PlanActive, "p": core.PlanPaused}[key]
+		if plan, _ := a.find(selected); plan != nil {
+			return a.do(fmt.Sprintf("%s is now %s", oneLine(plan.Title), status), func() error {
+				_, err := a.Store.SetPlanStatus(a.ctx, core.User, plan.ID, status)
+				return err
+			})
+		}
+	case "u":
+		_, st := a.find(selected)
+		if st == nil || st.Status != core.StoryBlocked {
+			return a.say("Select a blocked story to unblock it.")
+		}
+		var cmd tea.Cmd
+		a.form, cmd = newForm("Unblock "+oneLine(st.Title), "Say what changed. Any agent can then claim the story.",
+			func(_ []string, reason string) tea.Cmd {
+				return a.do("Unblocked", func() error {
+					// The reason has to reach whoever claims the story next.
+					if err := a.Store.AddNote(a.ctx, core.User, 0, st.ID, reason); err != nil {
+						return err
+					}
+					_, err := a.Store.ReleaseStory(a.ctx, core.User, st.ID, reason)
+					return err
+				})
+			}).open()
+		return cmd
 	case "f":
 		p.filter = (p.filter + 1) % len(planFilters)
 		l.cursor = 0
@@ -170,6 +196,32 @@ func (p *plans) key(a *app, key, selected string) tea.Cmd {
 		}
 	}
 	return nil
+}
+
+// find returns the plan a row belongs to, and the story if it is within one.
+func (a *app) find(key string) (*core.Plan, *core.Story) {
+	kind, id := parseKey(key)
+	for _, plan := range a.data.plans {
+		if kind == planKey && plan.ID == id {
+			return plan, nil
+		}
+		for _, w := range plan.Waves {
+			if kind == waveKey && w.ID == id {
+				return plan, nil
+			}
+			for _, st := range w.Stories {
+				if kind == storyKey && st.ID == id {
+					return plan, st
+				}
+				for _, t := range st.Tasks {
+					if kind == taskKey && t.ID == id {
+						return plan, st
+					}
+				}
+			}
+		}
+	}
+	return nil, nil
 }
 
 func (p *plans) detail(a *app, key string, d *doc) {
