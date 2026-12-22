@@ -204,6 +204,17 @@ the story.
 - Accept: silent in other terminals
 - Post-success: a blocked story shows on agenda's tab
 
+### 6.4 Get past usage limits
+**Goal:** an agent stopped by its provider's limit goes on as soon as it can,
+with nobody watching.
+- Accept: recognises the limit messages of Claude Code, Codex, Antigravity and OpenCode
+- Accept: shows until when, on the story and the agent
+- Accept: sends the agent on at the reset time, once, even with two agendas running
+- Accept: leaves agents alone that wait and go on by themselves
+- Accept: never types into an agent that is working
+- Accept: repeated limits are not retried in a tight loop
+- Post-success: an agent that hits a real limit overnight has gone on by morning
+
 ## How each story ships
 
 One branch, one small PR. Tests pass locally with the race detector, the story's

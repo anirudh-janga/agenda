@@ -42,6 +42,8 @@ type Agent struct {
 	LastSeen time.Time `json:"last_seen"`
 	Waiting  int       `json:"unacked_messages"`
 	Stories  []string  `json:"stories,omitempty"`
+	// LimitedUntil is set while the agent is stopped by its usage limit.
+	LimitedUntil time.Time `json:"limited_until,omitzero"`
 }
 
 var agentName = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,62}$`)
@@ -75,12 +77,13 @@ func (s *Store) Agents(ctx context.Context) ([]*Agent, error) {
 		byName := map[string]*Agent{}
 		err := query(tx, func(r *sql.Rows) error {
 			a := &Agent{}
-			if err := r.Scan(&a.Name, millis{&a.LastSeen}, &a.Waiting); err != nil {
+			if err := r.Scan(&a.Name, millis{&a.LastSeen}, &a.Waiting, millis{&a.LimitedUntil}); err != nil {
 				return err
 			}
 			agents, byName[a.Name] = append(agents, a), a
 			return nil
-		}, `SELECT name, last_seen, (SELECT COUNT(*) FROM messages WHERE recipient = name AND acked_at IS NULL)
+		}, `SELECT name, last_seen, (SELECT COUNT(*) FROM messages WHERE recipient = name AND acked_at IS NULL),
+			(SELECT MAX(limited_until) FROM windows WHERE agent = name AND closed_at IS NULL)
 			FROM agents ORDER BY last_seen DESC, name`)
 		if err != nil {
 			return err

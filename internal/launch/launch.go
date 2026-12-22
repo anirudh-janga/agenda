@@ -39,14 +39,18 @@ type Launcher struct {
 	rex     rex
 	agents  map[string][]string
 	max     int
-	Default string // the agent to use when none is named
+	resume  bool // send agents back to work after a usage limit
+	now     func() time.Time
+	looks   map[int64]look // by window; only Sync uses it
+	Default string         // the agent to use when none is named
 }
 
 // New applies the user's settings on top of the built-in agents.
 func New(store *core.Store, c config.Launch) *Launcher {
 	agents := maps.Clone(builtin)
 	maps.Copy(agents, c.Agents)
-	return &Launcher{store: store, rex: rex(c.Rex), agents: agents, max: c.Max, Default: c.Agent}
+	return &Launcher{store: store, rex: rex(c.Rex), agents: agents, max: c.Max, Default: c.Agent,
+		resume: c.Resume, now: time.Now, looks: map[int64]look{}}
 }
 
 // Agent is a program that can be started.
@@ -226,8 +230,8 @@ func (l *Launcher) Show(ctx context.Context, w *core.Window) error {
 // reservation is how long opening a window may take.
 const reservation = time.Minute
 
-// Sync notices windows that were closed and keeps the labels of the others
-// current.
+// Sync notices windows that were closed, keeps the labels of the others
+// current, and gets agents past their usage limits.
 func (l *Launcher) Sync(ctx context.Context) error { return l.sync(ctx, false) }
 
 func (l *Launcher) sync(ctx context.Context, startServer bool) error {
@@ -257,6 +261,9 @@ func (l *Launcher) sync(ctx context.Context, startServer bool) error {
 		changed, err := l.store.LabelWindow(ctx, w.ID, text)
 		if err == nil && changed {
 			err = l.rex.rename(ctx, w, text)
+		}
+		if !startServer {
+			err = errors.Join(err, l.watchLimit(ctx, w, story))
 		}
 		errs = append(errs, err)
 	}

@@ -117,6 +117,23 @@ func (r rex) show(ctx context.Context, w *core.Window) error {
 	return nil
 }
 
+// capture returns the text of the window's terminal.
+func (r rex) capture(ctx context.Context, w *core.Window) (string, error) {
+	out, err := r.run(ctx, "capture", "--session="+w.Session, "--block="+w.Block, "--trim", "--unwrap")
+	return string(out), err
+}
+
+// submit pastes text into the window's terminal and presses enter.
+func (r rex) submit(ctx context.Context, w *core.Window, text string) error {
+	_, err := r.run(ctx, "send", "--submit", "--session="+w.Session, "--block="+w.Block, text)
+	return err
+}
+
+func (r rex) press(ctx context.Context, w *core.Window, key string) error {
+	_, err := r.run(ctx, "send-key", "--session="+w.Session, "--block="+w.Block, key)
+	return err
+}
+
 // blocks returns the IDs of every block on the server. A server that is not
 // running is an error, unless startServer allows Rex to start it, which also
 // restores its saved sessions.

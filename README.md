@@ -97,7 +97,22 @@ Or press `s` in the UI, on a story, a wave or a plan:
 - The UI reports its own status to Rex, so its tab shows when a story is blocked or a message waits for you.
 - `agenda serve` notices when a window closes. If the story was not finished, you get a message.
 
-Antigravity can install the plugin from a clone: `agy plugin install ./plugin`. To change how an agent starts, or to add one, edit `[launch.agents]` in the config file:
+Antigravity can install the plugin from a clone: `agy plugin install ./plugin`. ### Usage limits
+
+While `agenda serve` runs, it watches the windows it opened for agents that ran into their provider's usage limit. The UI shows `usage limit until 15:45`, and once the limit resets, agenda sends the agent back to its story:
+
+| Agent | When its limit resets |
+| --- | --- |
+| Codex, Antigravity | agenda tells it to go on, a minute after the reset time it shows |
+| Claude Code, OpenCode | They usually go on by themselves. agenda steps in only if they have not after five minutes, or if Claude Code does not wait, as with a weekly limit |
+
+- If the agent does not say when, agenda tries after half an hour. If the limit is still there, it waits at least 15 minutes between attempts.
+- agenda never buys credits and never switches accounts or models. Spend limits and empty credit balances need you.
+- It recognises the messages that agents show, so a new version of an agent can change them. Set `launch.resume = false` to only show limits.
+
+### Change how agents start
+
+To change how an agent starts, or to add one, edit `[launch.agents]` in the config file:
 
 ```toml
 [launch.agents]
@@ -138,6 +153,7 @@ gemini = ["gemini", "-i", "{prompt}"]
 | `scheduler.timezone` | `Local` | Default zone for new routines |
 | `launch.agent` | `claude` | The agent to start when you name none |
 | `launch.max` | `4` | How many unfinished stories may have a window at once |
+| `launch.resume` | `true` | Send agents back to work once their usage limit resets |
 | `launch.rex` | `rex` | The Rex command; use a full path if `agenda serve` cannot find it |
 | `tui.refresh` | `1s` | How often the UI reads the database |
 | `tui.theme` | `auto` | `light` or `dark` if your terminal does not report its background |

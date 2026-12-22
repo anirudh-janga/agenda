@@ -196,6 +196,9 @@ func (agents) rows(a *app) []row {
 }
 
 func agentState(a *app, ag *core.Agent) (mark, status string) {
+	if !ag.LimitedUntil.IsZero() {
+		return yellow.Render("◐"), limitedFact(a, ag.LimitedUntil)
+	}
 	if a.now.Sub(ag.LastSeen) < activeFor {
 		return green.Render("●"), green.Render("active")
 	}
