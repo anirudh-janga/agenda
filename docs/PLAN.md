@@ -173,6 +173,37 @@ to use it well, whichever harness it runs in.
 - Accept: an end-to-end test drives the built binary
 - Post-success: follow the README from scratch with a real agent client
 
+## Wave 6: Agents in Rex windows
+
+[Rex](https://www.superlogical.com/rex/docs/) is a terminal whose sessions, windows
+and panes can be driven from a CLI. agenda uses it to start agents and to show how
+they are doing.
+
+### 6.1 Start an agent on a story
+**Goal:** one command opens a window with the agent of your choice, already holding
+the story.
+- Accept: Claude, Antigravity and Codex are built in; a config entry adds or replaces one
+- Accept: one Rex session per plan, one window per story, without stealing the focus
+- Accept: agents keep their own permission prompts; agenda never turns them off
+- Accept: a failed start frees the story; a closed window is noticed and reported
+- Accept: the tab's label follows the story's state and tasks
+- Accept: agents cannot start agents or choose where they run; only the person can
+- Post-success: on a machine with Rex, start two stories with different agents and
+  see both finish
+
+### 6.2 Windows in the UI
+**Goal:** start agents and go to their windows without leaving agenda.
+- Accept: `s` on a story starts it; on a wave or plan it starts every story that is ready
+- Accept: choose one agent, or several that take turns
+- Accept: `o` goes to a story's window
+- Post-success: run a wave from the UI in Rex
+
+### 6.3 agenda's own status in Rex
+**Goal:** Rex shows from any tab when a plan needs you.
+- Accept: reported with the Program Status Protocol, and cleared on exit
+- Accept: silent in other terminals
+- Post-success: a blocked story shows on agenda's tab
+
 ## How each story ships
 
 One branch, one small PR. Tests pass locally with the race detector, the story's

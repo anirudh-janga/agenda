@@ -1,0 +1,44 @@
+#!/bin/sh
+# A stand-in for the Rex CLI, for tests. It follows the documented options,
+# output and exit statuses, and keeps its state in $FAKE_REX:
+#   blocks  one "session window block" line per open block
+#   calls   every command line, one per line
+#   down    exists while the server cannot be reached
+#   stopped exists until a command may start the server
+set -eu
+cd "$FAKE_REX"
+touch blocks
+printf '%s\n' "$*" | tr '\n' ' ' >> calls
+echo >> calls
+case "$*" in *--autostart=true*) rm -f stopped ;; esac
+[ ! -e down ] && [ ! -e stopped ] || { echo "Error: the server could not be reached" >&2; exit 4; }
+
+session= cwd=
+command="$1"; shift
+case "$command" in window|block) command="$command $1"; shift ;; esac
+for arg; do
+	case "$arg" in
+	--) break ;;
+	--session=*) session="${arg#*=}" ;;
+	--cwd=*) cwd="${arg#*=}" ;;
+	esac
+done
+[ -z "$cwd" ] || [ -d "$cwd" ] || { echo "Error: no such directory" >&2; exit 1; }
+[ -z "$session" ] || grep -q "^$session " blocks || { echo "Error: no session \"$session\"" >&2; exit 3; }
+
+n=$(($(cat n 2>/dev/null || echo 0) + 1))
+case "$command" in
+new)
+	echo $n > n
+	echo "session:$n window:$n block:$n" >> blocks
+	echo "{\"session_id\": \"session:$n\"}" ;;
+run)
+	echo $n > n
+	echo "$session window:$n block:$n" >> blocks
+	echo "{\"block_ids\": [\"block:$n\"], \"window_id\": \"window:$n\"}" ;;
+"window ls") [ ! -e broken ] || { echo "Error: broken" >&2; exit 1; }; grep "^$session " blocks | cut -d' ' -f2 ;;
+"block ls") { [ -z "$session" ] && cat blocks || grep "^$session " blocks; } | cut -d' ' -f3 ;;
+"window rename"|"window focus"|do) ;;
+kill) grep -v "^$1 " blocks > left || true; mv left blocks ;;
+*) echo "Error: unknown command" >&2; exit 2 ;;
+esac

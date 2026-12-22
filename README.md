@@ -65,7 +65,30 @@ Then ask for what you want:
 
 Every agent needs its own stable name. It can pass the name in each call, or have it in the URL: `http://127.0.0.1:7777/mcp?agent=builder-1`.
 
-agenda does not start agents. A routine or message waits in the inbox until its agent next checks.
+A routine or message waits in the inbox until its agent next checks.
+
+## Start agents in Rex windows
+
+In [Rex](https://www.superlogical.com/rex), agenda can open a window for each story, with an agent in it that already holds the story:
+
+```sh
+agenda agents                            # what can be started
+agenda start 12                          # story 12 with the default agent
+agenda start 13 14 15 -with claude,antigravity,codex   # one each
+```
+
+- Each plan gets its own Rex session, with one window per story. The tab shows the story's state and finished tasks.
+- Agents start in the plan's folder. The first start uses `-folder DIR`, or the folder you are in, and agenda remembers it.
+- Each agent keeps its own permission prompts, and needs the agenda plugin or MCP server set up.
+- `agenda serve` notices when a window closes. If the story was not finished, you get a message.
+
+Antigravity can install the plugin from a clone: `agy plugin install ./plugin`. To change how an agent starts, or to add one, edit `[launch.agents]` in the config file:
+
+```toml
+[launch.agents]
+claude = ["claude", "--permission-mode", "acceptEdits", "{prompt}"]
+gemini = ["gemini", "-i", "{prompt}"]
+```
 
 ## The terminal UI
 
@@ -96,6 +119,9 @@ agenda does not start agents. A routine or message waits in the inbox until its 
 | `server.token` | none | Bearer token; required for any address beyond this machine |
 | `scheduler.enabled` | `true` | Whether routines fire |
 | `scheduler.timezone` | `Local` | Default zone for new routines |
+| `launch.agent` | `claude` | The agent to start when you name none |
+| `launch.max` | `4` | How many unfinished stories may have a window at once |
+| `launch.rex` | `rex` | The Rex command; use a full path if `agenda serve` cannot find it |
 | `tui.refresh` | `1s` | How often the UI reads the database |
 | `tui.theme` | `auto` | `light` or `dark` if your terminal does not report its background |
 

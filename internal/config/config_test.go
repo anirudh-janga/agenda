@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -26,7 +27,7 @@ func TestTemplateMatchesDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if fromTemplate != fromNothing {
+	if !reflect.DeepEqual(fromTemplate, fromNothing) {
 		t.Errorf("template %+v\ndefaults %+v", fromTemplate, fromNothing)
 	}
 	if want := "/home/someone/.local/share/agenda/agenda.db"; fromNothing.Database.Path != want {
@@ -60,6 +61,8 @@ func TestInvalidConfigNamesTheSetting(t *testing.T) {
 		"[tui]\nrefresh = \"1ms\"":           "tui.refresh",
 		"[tui]\nrefresh = \"soon\"":          "tui.refresh",
 		"[tui]\ntheme = \"beige\"":           "tui.theme",
+		"[launch]\nmax = 0":                  "launch.max",
+		"[launch.agents]\nx = [\"x\"]":       "launch.agents.x",
 	} {
 		_, err := Load(write(t, body))
 		if err == nil || !strings.Contains(err.Error(), want) {
