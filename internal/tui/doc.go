@@ -7,7 +7,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// doc builds the wrapped lines of a detail pane.
+// doc builds the wrapped lines of the details dialog.
 type doc struct {
 	width int
 	lines []string

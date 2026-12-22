@@ -6,6 +6,10 @@ Agents plan and carry out work through [MCP](https://modelcontextprotocol.io) to
 
 ![The plan tree](docs/screenshots/plans.png)
 
+Press `d` on any row for its details.
+
+![Story details](docs/screenshots/details.png)
+
 ## How it works
 
 - A **plan** has ordered **waves**. A wave has **stories** that can be done in parallel. The next wave opens when the current one is finished.
@@ -67,7 +71,7 @@ agenda does not start agents. A routine or message waits in the inbox until its 
 | `1` to `4` | Plans, messages, routines, agents |
 | `↑` `↓` `←` `→` or `hjkl` | Move, close and open |
 | `enter`, `E`, `C` | Open or close one, open all, close all |
-| `tab` | Switch between the list and the details |
+| `d` | Open the details of the selected row; `d` or `esc` closes them |
 | `f` | Show open, done, archived or all plans |
 | `a` `p` `u` | On plans: activate, pause, unblock a story |
 | `c` `r` `a` | On messages: compose, reply, ack |

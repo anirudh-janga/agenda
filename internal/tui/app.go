@@ -37,7 +37,7 @@ type row struct {
 	left, right string
 }
 
-// screen is one tab: a list on the left, and details of the selected row.
+// screen is one tab: a list, and a dialog with the details of the selected row.
 type screen interface {
 	name() string
 	// rows builds the list from the latest data.
@@ -70,21 +70,21 @@ func (l *list) selected() string {
 
 type app struct {
 	Options
-	ctx      context.Context
-	now      time.Time
-	screens  []screen
-	lists    []list
-	tab      int
-	inDetail bool
-	help     bool
-	form     *form  // open dialog, or nil
-	notice   string // result of the last action, shown until the next key
-	failed   bool   // the notice is an error
-	width    int
-	height   int
-	data     data
-	loaded   bool
-	err      error
+	ctx     context.Context
+	now     time.Time
+	screens []screen
+	lists   []list
+	tab     int
+	dialog  bool // the details of the selected row are open
+	help    bool
+	form    *form  // open dialog, or nil
+	notice  string // result of the last action, shown until the next key
+	failed  bool   // the notice is an error
+	width   int
+	height  int
+	data    data
+	loaded  bool
+	err     error
 }
 
 // data is one consistent-enough picture of the database.
@@ -248,23 +248,30 @@ func (a *app) say(notice string) tea.Cmd {
 }
 
 func (a *app) key(k string) tea.Cmd {
-	if k == "q" {
-		return tea.Quit
-	}
 	if a.help {
 		a.help = false
 		return nil
 	}
+	if k == "q" && !a.dialog {
+		return tea.Quit
+	}
 	l := &a.lists[a.tab]
+	if a.dialog {
+		switch k {
+		case "enter", "space", "left", "right", "h", "l", "E", "C", "f":
+			return nil // these change the list, which is out of reach
+		}
+	}
 	page := max(1, a.bodyHeight()-3)
 	move := 0
 	switch k {
 	case "?":
 		a.help = true
-	case "tab", "shift+tab":
-		a.inDetail = !a.inDetail
-	case "esc":
-		a.inDetail = false
+	case "d":
+		a.dialog = !a.dialog && len(l.rows) > 0
+		l.scroll = 0
+	case "esc", "q":
+		a.dialog = false
 	case "up", "k":
 		move = -1
 	case "down", "j":
@@ -279,27 +286,17 @@ func (a *app) key(k string) tea.Cmd {
 		move = 1 << 30
 	default:
 		if n := int(k[0] - '1'); len(k) == 1 && n >= 0 && n < len(a.screens) {
-			a.tab, a.inDetail = n, false
+			a.tab, a.dialog = n, false
 			return nil
 		}
 		return a.screens[a.tab].key(a, k, l.selected())
 	}
-	if a.inDetail {
+	if a.dialog {
 		l.scroll += move
 	} else if move != 0 {
 		l.cursor, l.scroll = min(max(l.cursor+move, 0), max(0, len(l.rows)-1)), 0
 	}
 	return nil
-}
-
-// jump selects the row with the given key, if it is there.
-func (a *app) jump(key string) {
-	l := &a.lists[a.tab]
-	for i, r := range l.rows {
-		if r.key == key {
-			l.cursor, l.scroll = i, 0
-		}
-	}
 }
 
 // rebuild derives rows, details and scroll positions from the current state.
@@ -320,24 +317,30 @@ func (a *app) rebuild() {
 	l.top = max(min(l.top, l.cursor), l.cursor-visible+1, 0)
 	l.top = min(l.top, max(0, len(l.rows)-visible))
 
-	_, right := a.split()
-	d := doc{width: max(1, right-4)}
-	if key := l.selected(); key != "" {
-		a.screens[a.tab].detail(a, key, &d)
+	if l.selected() != key {
+		a.dialog = false // the row it described is gone
 	}
+	if !a.dialog {
+		return
+	}
+	width, height := a.dialogSize()
+	d := doc{width: width - 4}
+	a.screens[a.tab].detail(a, key, &d)
 	l.detailed = d.lines
-	l.scroll = max(0, min(l.scroll, len(l.detailed)-visible))
+	l.scroll = max(0, min(l.scroll, len(l.detailed)-(height-2)))
 }
 
-// narrow terminals show one pane at a time.
-func (a *app) narrow() bool { return a.width < 70 }
-
-func (a *app) split() (left, right int) {
-	if a.narrow() {
-		return a.width, a.width
+// dialogSize is the largest the details may be. It leaves some of the list in
+// view where there is room, and keeps lines short enough to read.
+func (a *app) dialogSize() (width, height int) {
+	width, height = a.width, a.bodyHeight()
+	if width >= 60 {
+		width = min(width-8, 100)
 	}
-	left = a.width * 9 / 20
-	return left, a.width - left
+	if height >= 16 {
+		height -= 2
+	}
+	return width, height
 }
 
 func (a *app) bodyHeight() int { return a.height - 2 }
@@ -402,15 +405,14 @@ func (a *app) footer() string {
 		return fit(dim.Render(" ctrl+s send  tab next field  esc cancel"), a.width)
 	}
 	hints := a.screens[a.tab].hints()
-	if a.inDetail {
-		hints = "↑↓ scroll  tab back to list"
+	if a.dialog {
+		return fit(dim.Render(" ↑↓ scroll  d or esc close"), a.width)
 	}
-	return spread(dim.Render(" "+hints), dim.Render("? help  q quit "), a.width)
+	return spread(dim.Render(" "+hints), dim.Render("d details  ? help  q quit "), a.width)
 }
 
 func (a *app) body() string {
 	l := &a.lists[a.tab]
-	left, right := a.split()
 	height := a.bodyHeight()
 	if len(l.rows) == 0 {
 		d := doc{width: a.width - 4}
@@ -420,23 +422,19 @@ func (a *app) body() string {
 
 	var lines []string
 	for i := l.top; i < len(l.rows) && len(lines) < height-2; i++ {
-		lines = append(lines, a.line(l.rows[i], i == l.cursor, left-2))
+		lines = append(lines, a.line(l.rows[i], i == l.cursor, a.width-2))
 	}
 	listTitle := fmt.Sprintf("%s %d/%d", a.screens[a.tab].name(), l.cursor+1, len(l.rows))
-	details := func() string {
-		title := "Details"
-		if hidden := len(l.detailed) - (height - 2); hidden > 0 {
-			title += fmt.Sprintf(" %d%%", l.scroll*100/hidden)
-		}
-		return panel(title, pad(l.detailed[l.scroll:]), right, height, a.inDetail)
+	list := panel(listTitle, lines, a.width, height, !a.dialog)
+	if !a.dialog {
+		return list
 	}
-	if a.narrow() {
-		if a.inDetail {
-			return details()
-		}
-		return panel(listTitle, lines, left, height, true)
+	width, tallest := a.dialogSize()
+	title := "Details"
+	if hidden := len(l.detailed) - (tallest - 2); hidden > 0 {
+		title += fmt.Sprintf(" %d%%", l.scroll*100/hidden)
 	}
-	return joinSides(panel(listTitle, lines, left, height, !a.inDetail), details())
+	return overlay(list, panel(title, pad(l.detailed[l.scroll:]), width, min(tallest, len(l.detailed)+2), true))
 }
 
 func (a *app) line(r row, selected bool, width int) string {
@@ -452,11 +450,7 @@ func (a *app) line(r row, selected bool, width int) string {
 		return spread(indent+dim.Render(marker)+r.left, r.right, width-1)
 	}
 	// Colors inside the line would cut holes in the highlight.
-	style := cursor
-	if a.inDetail {
-		style = resting
-	}
-	return style.Render(spread(indent+marker+ansi.Strip(r.left), ansi.Strip(r.right), width-1) + " ")
+	return cursor.Render(spread(indent+marker+ansi.Strip(r.left), ansi.Strip(r.right), width-1) + " ")
 }
 
 func pad(lines []string) []string {
@@ -467,12 +461,27 @@ func pad(lines []string) []string {
 	return out
 }
 
-func joinSides(left, right string) string {
-	l, r := strings.Split(left, "\n"), strings.Split(right, "\n")
-	for i := range l {
-		l[i] += r[i]
+// overlay centers box on top of back, which is dimmed.
+func overlay(back, box string) string {
+	lines, over := strings.Split(back, "\n"), strings.Split(box, "\n")
+	top := (len(lines) - len(over)) / 2
+	for i, line := range lines {
+		line = ansi.Strip(line)
+		if i < top || i >= top+len(over) {
+			lines[i] = dim.Render(line)
+			continue
+		}
+		o := over[i-top]
+		total, width := ansi.StringWidth(line), ansi.StringWidth(o)
+		left := (total - width) / 2
+		// A wide character cut in half leaves a gap, which fit fills.
+		right := total - left - width
+		tail := ansi.TruncateLeft(line, total-right, "")
+		tail = strings.Repeat(" ", max(0, right-ansi.StringWidth(tail))) + fit(tail, min(right, ansi.StringWidth(tail)))
+		head := ansi.Truncate(line, left, "")
+		lines[i] = dim.Render(fit(head, left)) + o + dim.Render(tail)
 	}
-	return strings.Join(l, "\n")
+	return strings.Join(lines, "\n")
 }
 
 const helpText = `
@@ -489,7 +498,7 @@ const helpText = `
    E  C              open or close everything
    g  G              first and last
    PgUp PgDn         one page
-   tab               switch between the list and the details
+   d                 open the details; d or esc closes them
    1  2  3  4        switch screens
 
  Marks

@@ -78,6 +78,15 @@ func (h harness) see(parts ...string) {
 	}
 }
 
+func (h harness) hide(parts ...string) {
+	h.t.Helper()
+	for _, part := range parts {
+		if strings.Contains(h.screen(), part) {
+			h.t.Errorf("%q should not be on the screen:\n%s", part, h.screen())
+		}
+	}
+}
+
 func (h harness) wellFormed() {
 	h.t.Helper()
 	lines := strings.Split(h.render(), "\n")
@@ -117,9 +126,16 @@ func TestTreeOpensDownToATask(t *testing.T) {
 	h.create(newPlan("Alpha", "story one"))
 	h.see("Alpha", "1. Wave of Alpha")
 	h.press("j", "right", "j")
-	h.see("story one", "details of story one", "Acceptance criteria", "Post-success checks")
-	h.press("enter", "j")
+	h.see("story one")
+	h.hide("details of story one")
+	h.press("d")
+	h.see("details of story one", "Acceptance criteria", "Post-success checks", "esc close")
+	h.press("enter", "j", "esc") // the list is out of reach behind the dialog
+	h.hide("details of story one", "task of story one")
+	h.press("enter", "j", "d")
 	h.see("task of story one", "Part of")
+	h.press("d")
+	h.hide("Part of")
 	h.press("left") // to the story
 	h.press("left") // close it
 	if strings.Contains(h.screen(), "▾ ○ story one") {
@@ -136,7 +152,10 @@ func TestRefreshKeepsSelectionAndOpenRows(t *testing.T) {
 	if got := h.lists[0].selected(); got != selected {
 		t.Errorf("selection moved from %s to %s", selected, got)
 	}
-	h.see("Beta", "details of two")
+	h.see("Beta")
+	h.press("d")
+	h.see("details of two")
+	h.press("d")
 
 	// A change made elsewhere appears on the next refresh.
 	if _, err := h.Store.ClaimNext(t.Context(), "far-away", 1); err != nil {
@@ -144,7 +163,7 @@ func TestRefreshKeepsSelectionAndOpenRows(t *testing.T) {
 	}
 	h.refresh()
 	h.see("far-away")
-	h.press("k")
+	h.press("k", "d")
 	h.see("Activity", "Claimed the story")
 }
 
@@ -156,17 +175,19 @@ func TestLayoutIsExactAtAnySize(t *testing.T) {
 	h.press("E", "j", "j")
 	for _, size := range [][2]int{{80, 24}, {120, 40}, {200, 60}, {70, 20}, {69, 20}, {45, 10}, {30, 8}} {
 		h.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
-		for range 3 { // list, details, help
-			h.wellFormed()
-			h.press("tab")
-		}
+		h.wellFormed()
+		h.press("d")
+		h.wellFormed()
+		h.press("G")
+		h.wellFormed()
+		h.press("d")
 		h.press("?")
 		h.wellFormed()
 		h.press("x")
 	}
 	for _, size := range [][2]int{{0, 0}, {1, 1}, {10, 3}} { // must not panic
 		h.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
-		h.press("j", "tab", "G")
+		h.press("j", "d", "G")
 		h.render()
 	}
 }
@@ -180,10 +201,11 @@ func TestScrollStaysInRange(t *testing.T) {
 	h.create(newPlan("Alpha", stories...))
 	h.press("E", "G")
 	h.see("task of story 29")
-	h.press("k", "tab", "G", "G")
+	h.press("k", "d", "G", "G")
 	h.see("details of story 29", "100%")
-	h.press("g", "tab", "g")
+	h.press("g", "esc", "g", "d")
 	h.see("Alpha", "Goal")
+	h.press("d")
 	h.press("G", "C")
 	h.see("Alpha")
 	h.wellFormed()
@@ -194,6 +216,7 @@ func TestTextFromAgentsCannotBreakTheScreen(t *testing.T) {
 	n := newPlan("evil\x1b[2J\x1b[31m\ntitle", "one")
 	n.Goal = "a\tb\r\x07\x1b]0;owned\x07 c\u009b2J"
 	h.create(n)
+	h.press("d")
 	h.see("evil title", "a    b c2J")
 	if strings.ContainsAny(h.screen(), "\x1b\x07\r\t\u009b") {
 		t.Error("control characters reached the screen")
@@ -236,7 +259,9 @@ func TestMessageRoundTrip(t *testing.T) {
 	h.press("enter")
 	h.typeText("Are you stuck?")
 	h.press("ctrl+s")
-	h.see("Sent", "user → bob", "quick question", "sent, not read")
+	h.see("Sent", "user → bob", "quick question")
+	h.press("d")
+	h.see("sent, not read")
 
 	in, err := h.Store.Inbox(ctx, "bob", 0)
 	if err != nil || len(in) != 1 || in[0].Body != "Are you stuck?" {
@@ -268,7 +293,7 @@ func TestReplyAcksAndReachesTheAgent(t *testing.T) {
 	h.see("body is required", "Reply") // refused, and still open
 	h.typeText("Blue")
 	h.press("ctrl+s")
-	h.see("user → bob  Re: Story", "replied")
+	h.see("user → bob  Re: Story 1 is blocked")
 	if h.waiting() != 0 {
 		t.Error("replying did not ack the original")
 	}
@@ -292,7 +317,7 @@ func TestPlanActionsAndUnblock(t *testing.T) {
 	}
 	h.press("u")
 	h.see("Select a blocked story")
-	h.press("j", "right", "j")
+	h.press("j", "right", "j", "d")
 	h.see("Which color?")
 	h.press("u")
 	h.typeText("Blue")
@@ -315,7 +340,9 @@ func TestRoutineActions(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.refresh()
-	h.see("Review → bob", "09:00 JST", "Look at open plans", "None yet")
+	h.see("Review → bob")
+	h.press("d")
+	h.see("09:00 JST", "Look at open plans", "None yet")
 	h.press("x")
 	h.see("Sent to bob", "sent")
 	in, err := h.Store.Inbox(t.Context(), "bob", 0)
