@@ -1,6 +1,5 @@
-// Package launch starts agents in Rex terminal windows, one per story, and
-// keeps those windows and agenda in step. Rex is driven through its CLI:
-// https://www.superlogical.com/rex/docs/automate/cli
+// Package launch starts agents in tmux windows, one per story, and keeps those
+// windows and agenda in step.
 package launch
 
 import (
@@ -27,16 +26,15 @@ const promptArg = "{prompt}"
 // builtin is how each known agent starts an interactive session that begins
 // with a prompt.
 var builtin = map[string][]string{
-	"claude":      {"claude", promptArg},
-	"antigravity": {"agy", "-i", promptArg},
-	"codex":       {"codex", promptArg},
-	"opencode":    {"opencode", "--prompt", promptArg},
+	"claude": {"claude", promptArg},
+	"agy":    {"agy", "-i", promptArg},
+	"codex":  {"codex", promptArg},
 }
 
 // Launcher opens and tends windows.
 type Launcher struct {
 	store   *core.Store
-	rex     rex
+	tmux    tmux
 	agents  map[string][]string
 	max     int
 	resume  bool // send agents back to work after a usage limit
@@ -49,7 +47,7 @@ type Launcher struct {
 func New(store *core.Store, c config.Launch) *Launcher {
 	agents := maps.Clone(builtin)
 	maps.Copy(agents, c.Agents)
-	return &Launcher{store: store, rex: rex(c.Rex), agents: agents, max: c.Max, Default: c.Agent,
+	return &Launcher{store: store, tmux: tmux(c.Tmux), agents: agents, max: c.Max, Default: c.Agent,
 		resume: c.Resume, now: time.Now, looks: map[int64]look{}}
 }
 
@@ -70,19 +68,44 @@ func (l *Launcher) Agents() []Agent {
 	return list
 }
 
-// Request is one story to start.
+// Request says what to start, and how.
 type Request struct {
 	Actor   string // who asks
-	StoryID int64
-	Agent   string // which agent; empty for the default
-	Folder  string // where to work; empty for the plan's folder
-	Extra   string // anything the person wants to add to the instructions
+	Targets []Target
+	Agents  []string // which agents take turns; empty names mean the default
+	Folder  string   // where to work; empty for the plan's folder
+	// Fallback is the folder for a plan that has none yet.
+	Fallback string
+	Extra    string // anything the person wants to add to the instructions
 }
 
-// Start claims a story for a new agent and opens a window with it. The folder
-// is remembered for the rest of the plan.
-func (l *Launcher) Start(ctx context.Context, r Request) (*core.Window, error) {
-	name := cmp.Or(r.Agent, l.Default)
+// Start opens a window with a new agent for each target. It stops at the first
+// problem, and returns the windows that it did open. The folder is remembered
+// for the rest of the plan.
+func (l *Launcher) Start(ctx context.Context, r Request) ([]*core.Window, error) {
+	var opened []*core.Window
+	for i, target := range r.Targets {
+		agent := ""
+		if len(r.Agents) > 0 {
+			agent = strings.TrimSpace(r.Agents[i%len(r.Agents)])
+		}
+		w, err := l.start(ctx, r, target, cmp.Or(agent, l.Default))
+		if w != nil {
+			opened = append(opened, w)
+		}
+		if err != nil {
+			if len(r.Targets) > 1 {
+				err = fmt.Errorf("started %d of %d, then: %w", len(opened), len(r.Targets), err)
+			}
+			return opened, err
+		}
+	}
+	return opened, nil
+}
+
+// start claims the target's story for a new agent and opens a window with it.
+// It returns a window whenever one was opened, even with an error.
+func (l *Launcher) start(ctx context.Context, r Request, target Target, name string) (*core.Window, error) {
 	command := l.agents[name]
 	if command == nil {
 		return nil, fmt.Errorf("there is no agent %q; choose from %s", name, strings.Join(slices.Sorted(maps.Keys(l.agents)), ", "))
@@ -90,24 +113,23 @@ func (l *Launcher) Start(ctx context.Context, r Request) (*core.Window, error) {
 	if _, err := exec.LookPath(command[0]); err != nil {
 		return nil, fmt.Errorf("%s is not installed: %q was not found on PATH", name, command[0])
 	}
-	if _, err := exec.LookPath(string(l.rex)); err != nil {
-		return nil, fmt.Errorf("Rex was not found: %q is not on PATH. Run agenda inside Rex, or set launch.rex", string(l.rex))
+	if _, err := exec.LookPath(string(l.tmux)); err != nil {
+		return nil, fmt.Errorf("tmux was not found: %q is not on PATH. Install tmux, or set launch.tmux", string(l.tmux))
 	}
-	plan, _, err := l.store.PlanOf(ctx, r.StoryID)
+	plan, _, err := l.store.PlanOf(ctx, target.storyID)
 	if err != nil {
 		return nil, err
 	}
-	folder, err := resolve(cmp.Or(r.Folder, plan.Folder))
+	folder, err := resolve(cmp.Or(r.Folder, plan.Folder, r.Fallback))
 	if err != nil {
 		return nil, err
 	}
 
-	// A window may have closed while nothing was watching. Rex's server stops
-	// after its last one, so it may have to start again to tell.
-	if err := l.sync(ctx, true); err != nil {
+	// A window may have closed while nothing was watching.
+	if err := l.sync(ctx, false); err != nil {
 		return nil, err
 	}
-	w, brief, err := l.store.ReserveWindow(ctx, r.Actor, r.StoryID, name, l.max)
+	w, brief, err := l.store.ReserveWindow(ctx, r.Actor, target.storyID, name, l.max)
 	if err != nil {
 		return nil, err
 	}
@@ -115,14 +137,14 @@ func (l *Launcher) Start(ctx context.Context, r Request) (*core.Window, error) {
 	args := slices.Clone(command)
 	for i, a := range args {
 		if a == promptArg {
-			args[i] = prompt(w, r.Extra)
+			args[i] = prompt(w, target, r.Extra)
 		}
 	}
 	// Finish the bookkeeping even if the caller gives up now: otherwise a window
 	// could be open without agenda knowing.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 	defer cancel()
-	if err := l.open(ctx, plan, w, folder, args); err != nil {
+	if err := l.tmux.open(ctx, SessionName(plan.ID), w, folder, args); err != nil {
 		return nil, errors.Join(err, l.store.WindowFailed(ctx, w, err))
 	}
 	err = l.store.WindowOpened(ctx, w)
@@ -132,32 +154,21 @@ func (l *Launcher) Start(ctx context.Context, r Request) (*core.Window, error) {
 	return w, err
 }
 
-// open puts the window in the plan's Rex session, or starts that session.
-func (l *Launcher) open(ctx context.Context, plan *core.Plan, w *core.Window, folder string, command []string) error {
-	open, err := l.store.Windows(ctx)
-	if err != nil {
-		return err
+func prompt(w *core.Window, target Target, extra string) string {
+	work := `2. Carry the story all the way to done: work through its tasks, keep them current, and record real evidence for every check.
+3. Before you finish each turn, call check_inbox, act on what is there and ack it.
+Work on this story only, and stop when it is done.`
+	if target.taskID != 0 {
+		work = fmt.Sprintf(`2. Do only task %[1]d of the story. Use update_tasks to set it to doing before you start, and to done with a note on the result. Leave the other tasks and the checks alone.
+3. Before you finish each turn, call check_inbox, act on what is there and ack it.
+4. When task %[1]d is done, call release_story with what you did as the reason, so that others can go on with the story. Then stop.
+Work on this task only, even if a skill says to finish the story.`, target.taskID)
 	}
-	for _, o := range slices.Backward(open) {
-		if o.PlanID != plan.ID || o.Session == "" {
-			continue
-		}
-		err := l.rex.addWindow(ctx, o.Session, w, folder, command)
-		if !errors.Is(err, errNotFound) {
-			return err
-		}
-	}
-	return l.rex.newSession(ctx, "agenda: "+short(plan.Title), w, folder, command)
-}
-
-func prompt(w *core.Window, extra string) string {
 	p := fmt.Sprintf(`You are %[1]s, an agent working through agenda. Story %[2]d is already claimed for you.
 Use the agenda MCP tools and pass agent "%[1]s" in every call. If you have an agenda-story skill, follow it.
 1. Call claim_story with story_id %[2]d to get the full brief.
-2. Carry the story all the way to done: work through its tasks, keep them current, and record real evidence for every check.
-3. Before you finish each turn, call check_inbox, act on what is there and ack it.
-Work on this story only, and stop when it is done. If you cannot go on, use block_story and say what you need.
-If you do not have the agenda tools, say so and stop.`, w.Agent, w.StoryID)
+%[3]s If you cannot go on, use block_story and say what you need.
+If you do not have the agenda tools, say so and stop.`, w.Agent, w.StoryID, work)
 	if extra = strings.TrimSpace(extra); extra != "" {
 		p += "\n\nThe person adds:\n" + extra
 	}
@@ -222,9 +233,17 @@ func short(s string) string {
 	return s
 }
 
-// Show brings a window to the front.
-func (l *Launcher) Show(ctx context.Context, w *core.Window) error {
-	return l.rex.show(ctx, w)
+// Show goes to a window. When agenda does not run in the same tmux, it returns
+// the command that attaches the person's terminal instead.
+func (l *Launcher) Show(ctx context.Context, w *core.Window) (attach *exec.Cmd, err error) {
+	live, err := l.tmux.panes(ctx, w.Session)
+	if err != nil {
+		return nil, err
+	}
+	if !live[w.Block] {
+		return nil, fmt.Errorf("the window of %s is closed", w.Agent)
+	}
+	return l.tmux.show(ctx, w)
 }
 
 // reservation is how long opening a window may take.
@@ -232,42 +251,56 @@ const reservation = time.Minute
 
 // Sync notices windows that were closed, keeps the labels of the others
 // current, and gets agents past their usage limits.
-func (l *Launcher) Sync(ctx context.Context) error { return l.sync(ctx, false) }
+func (l *Launcher) Sync(ctx context.Context) error { return l.sync(ctx, true) }
 
-func (l *Launcher) sync(ctx context.Context, startServer bool) error {
+func (l *Launcher) sync(ctx context.Context, limits bool) error {
 	windows, err := l.store.Windows(ctx)
-	if err != nil || len(windows) == 0 {
+	if err != nil {
 		return err
 	}
-	live, err := l.rex.blocks(ctx, startServer)
-	if err != nil {
-		return err // not reachable is not the same as closed
-	}
 	var errs []error
+	servers := map[string][]*core.Window{} // by socket
 	for _, w := range windows {
-		if w.Block == "" && time.Since(w.OpenedAt) < reservation {
-			continue
-		}
-		if !live[w.Block] {
+		switch {
+		case w.Block != "":
+			servers[w.Session] = append(servers[w.Session], w)
+		case time.Since(w.OpenedAt) >= reservation:
 			errs = append(errs, l.store.WindowClosed(ctx, w))
-			continue
 		}
-		_, story, err := l.store.PlanOf(ctx, w.StoryID)
+	}
+	for socket, windows := range servers {
+		live, err := l.tmux.panes(ctx, socket)
 		if err != nil {
-			errs = append(errs, err)
+			errs = append(errs, err) // not reachable is not the same as closed
 			continue
 		}
-		text := label(story)
-		changed, err := l.store.LabelWindow(ctx, w.ID, text)
-		if err == nil && changed {
-			err = l.rex.rename(ctx, w, text)
+		for _, w := range windows {
+			if live[w.Block] {
+				errs = append(errs, l.tend(ctx, w, limits))
+			} else {
+				errs = append(errs, l.store.WindowClosed(ctx, w))
+			}
 		}
-		if !startServer {
-			err = errors.Join(err, l.watchLimit(ctx, w, story))
-		}
-		errs = append(errs, err)
 	}
 	return errors.Join(errs...)
+}
+
+// tend updates the label of an open window and, if asked to, looks for a usage
+// limit in it.
+func (l *Launcher) tend(ctx context.Context, w *core.Window, limits bool) error {
+	_, story, err := l.store.PlanOf(ctx, w.StoryID)
+	if err != nil {
+		return err
+	}
+	text := label(story)
+	changed, err := l.store.LabelWindow(ctx, w.ID, text)
+	if err == nil && changed {
+		err = l.tmux.rename(ctx, w, text)
+	}
+	if limits {
+		err = errors.Join(err, l.watchLimit(ctx, w, story))
+	}
+	return err
 }
 
 // Run syncs until ctx is cancelled.
@@ -286,7 +319,7 @@ func (l *Launcher) Run(ctx context.Context, log *slog.Logger) {
 			problem = err.Error()
 		}
 		if problem != "" && problem != last { // once, not every few seconds
-			log.Warn("could not follow the Rex windows", "error", problem)
+			log.Warn("could not follow the tmux windows", "error", problem)
 		}
 		last = problem
 	}

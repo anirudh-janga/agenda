@@ -71,6 +71,12 @@ func TestInvalidConfigNamesTheSetting(t *testing.T) {
 	}
 }
 
+func TestTheRetiredRexSettingIsIgnored(t *testing.T) {
+	if _, err := Load(write(t, "[launch]\nrex = \"rex\"")); err != nil {
+		t.Error(err)
+	}
+}
+
 func TestRemoteAddressAllowedWithToken(t *testing.T) {
 	if _, err := Load(write(t, "[server]\naddr = \"0.0.0.0:7777\"\ntoken = \"x\"")); err != nil {
 		t.Fatal(err)

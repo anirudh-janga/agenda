@@ -36,11 +36,7 @@ type Options struct {
 // Run shows the interface until the user quits.
 func Run(ctx context.Context, o Options) error {
 	a := newApp(ctx, o)
-	a.report = inRex()
 	_, err := tea.NewProgram(a, tea.WithContext(ctx)).Run()
-	if a.report {
-		fmt.Print(clearStatus)
-	}
 	return err
 }
 
@@ -141,8 +137,6 @@ type app struct {
 	data    data
 	loaded  bool
 	err     error
-	report  bool   // tell the terminal how things are
-	told    string // the last status reported
 }
 
 // data is one consistent-enough picture of the database.
@@ -291,10 +285,9 @@ func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		a.err, a.now = msg.err, msg.at
 		if msg.err == nil {
 			a.data, a.loaded = msg.data, true
-			if status := a.status(); a.report && status != a.told {
-				a.told, cmd = status, tea.Raw(status)
-			}
 		}
+	case attachMsg:
+		return a, tea.ExecProcess(msg.cmd, func(err error) tea.Msg { return doneMsg{"Back from tmux", err} })
 	case doneMsg:
 		a.notice, a.failed = msg.notice, msg.err != nil
 		if a.failed {
@@ -611,8 +604,8 @@ const helpText = `
  Acting
    a  p              activate or pause the selected plan
    u                 unblock the selected story
-   s                 start an agent on a story, or on all that are ready
-   o                 go to the window of a story
+   s                 start agents on a plan, wave, story or task
+   o                 go to the tmux window of a story
    c  r  a           on messages: compose, reply, ack
    p  x              on routines: pause or resume, run now
    f                 on plans and logs: choose what to show

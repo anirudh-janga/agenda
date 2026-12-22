@@ -21,7 +21,8 @@ type fixture struct {
 func setup(t *testing.T, stories ...string) fixture {
 	t.Helper()
 	dir := t.TempDir()
-	t.Setenv("FAKE_REX", dir)
+	t.Setenv("FAKE_TMUX", dir)
+	t.Setenv("TMUX", "")
 	store, err := core.Open(t.Context(), filepath.Join(dir, "agenda.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -36,12 +37,12 @@ func setup(t *testing.T, stories ...string) fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rex, err := filepath.Abs("testdata/rex")
+	command, err := filepath.Abs("testdata/tmux")
 	if err != nil {
 		t.Fatal(err)
 	}
 	// "true" stands in for the agents: it is installed, and never really run.
-	l := New(store, config.Launch{Agent: "claude", Max: 2, Rex: rex, Resume: true, Agents: map[string][]string{
+	l := New(store, config.Launch{Agent: "claude", Max: 2, Tmux: command, Resume: true, Agents: map[string][]string{
 		"claude": {"true", "{prompt}"}, "codex": {"true", "--flag", "{prompt}"}, "missing": {"no-such-program", "{prompt}"}}})
 	return fixture{l, t, store, plan, dir}
 }
@@ -63,7 +64,27 @@ func (f fixture) story(i int) *core.Story {
 }
 
 func (f fixture) start(i int, agent string) (*core.Window, error) {
-	return f.Start(f.t.Context(), Request{Actor: core.User, StoryID: f.story(i).ID, Agent: agent, Folder: f.dir})
+	return first(f.Start(f.t.Context(), Request{Actor: core.User, Targets: f.targets(Story, f.story(i).ID), Agents: []string{agent}, Folder: f.dir}))
+}
+
+func first(windows []*core.Window, err error) (*core.Window, error) {
+	if len(windows) == 0 {
+		return nil, err
+	}
+	return windows[0], err
+}
+
+func (f fixture) targets(kind Kind, id int64) []Target {
+	f.t.Helper()
+	plan, err := f.store.Plan(f.t.Context(), f.plan.ID)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	targets, err := Targets([]*core.Plan{plan}, kind, id)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return targets
 }
 
 func (f fixture) calls() string {
@@ -101,9 +122,9 @@ func TestOneSessionPerPlanAndOneWindowPerStory(t *testing.T) {
 	if st := f.story(1); st.Assignee != b.Agent || st.Status != core.StoryInProgress {
 		t.Errorf("story is %s, held by %q", st.Status, st.Assignee)
 	}
-	for _, want := range []string{"agenda: Build it", "◐ first 0/2", "-- true You are claude-1,", "--focus=false", "-- true --flag You are codex-2,"} {
+	for _, want := range []string{"new-session -d", "-s agenda-1", "-n ◐ first 0/2", "-- true You are claude-1,", "new-window -d -t =agenda-1:", "-- true --flag You are codex-2,"} {
 		if !strings.Contains(f.calls(), want) {
-			t.Errorf("Rex was not called with %q:\n%s", want, f.calls())
+			t.Errorf("tmux was not called with %q:\n%s", want, f.calls())
 		}
 	}
 
@@ -118,7 +139,7 @@ func TestOneSessionPerPlanAndOneWindowPerStory(t *testing.T) {
 
 func TestTheFolderIsRemembered(t *testing.T) {
 	f := setup(t, "first", "second")
-	r := Request{Actor: core.User, StoryID: f.story(0).ID}
+	r := Request{Actor: core.User, Targets: f.targets(Story, f.story(0).ID)}
 	_, err := f.Start(t.Context(), r)
 	wantErr(t, err, "which folder")
 	r.Folder = filepath.Join(f.dir, "nowhere")
@@ -127,7 +148,7 @@ func TestTheFolderIsRemembered(t *testing.T) {
 	if _, err := f.start(0, ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.Start(t.Context(), Request{Actor: core.User, StoryID: f.story(1).ID}); err != nil {
+	if _, err := f.Start(t.Context(), Request{Actor: core.User, Targets: f.targets(Story, f.story(1).ID)}); err != nil {
 		t.Error(err)
 	}
 }
@@ -137,12 +158,12 @@ func TestAFailedStartFreesTheStory(t *testing.T) {
 	_, err := f.start(0, "missing")
 	wantErr(t, err, "not installed")
 	_, err = f.start(0, "nobody")
-	wantErr(t, err, "choose from antigravity, claude, codex, missing, opencode")
+	wantErr(t, err, "choose from agy, claude, codex, missing")
 	if err := os.WriteFile(filepath.Join(f.dir, "down"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	_, err = f.start(0, "")
-	wantErr(t, err, "could not be reached")
+	wantErr(t, err, "Permission denied")
 	if st := f.story(0); st.Status != core.StoryTodo || st.Assignee != "" {
 		t.Errorf("story is %s, held by %q", st.Status, st.Assignee)
 	}
@@ -166,7 +187,7 @@ func TestSyncFollowsTheStoryAndTheWindow(t *testing.T) {
 	}
 	f.sync()
 	f.sync()
-	if n := strings.Count(f.calls(), "window rename --session="+w.Session+" "+w.Tab+" ◐ first 1/2"); n != 1 {
+	if n := strings.Count(f.calls(), "rename-window -t %1 ◐ first 1/2"); n != 1 {
 		t.Errorf("renamed %d times, want once:\n%s", n, f.calls())
 	}
 
@@ -175,15 +196,15 @@ func TestSyncFollowsTheStoryAndTheWindow(t *testing.T) {
 	if err := os.WriteFile(down, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	wantErr(t, f.Sync(t.Context()), "could not be reached")
+	wantErr(t, f.Sync(t.Context()), "Permission denied")
 	if open, _ := f.store.Windows(t.Context()); len(open) != 1 {
-		t.Error("the window counts as closed while Rex is down")
+		t.Error("the window counts as closed while tmux is down")
 	}
 	if err := os.Remove(down); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := os.WriteFile(filepath.Join(f.dir, "blocks"), nil, 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(f.dir, "panes"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	f.sync()
@@ -192,12 +213,12 @@ func TestSyncFollowsTheStoryAndTheWindow(t *testing.T) {
 	if err != nil || len(in) != 1 || in[0].Subject != "Story 1 lost its agent" {
 		t.Errorf("unexpected messages %+v, %v", in, err)
 	}
-	// Another agent can pick it up, in a new session because the old one is gone.
+	// Another agent can pick it up.
 	b, err := f.start(0, "codex")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b.Session == w.Session || f.story(0).Assignee != "codex-1" {
+	if b.Block == w.Block || f.story(0).Assignee != "codex-1" {
 		t.Errorf("window %+v, story held by %s", b, f.story(0).Assignee)
 	}
 }
@@ -207,28 +228,125 @@ func TestAWindowThatClosedUnseenDoesNotHoldTheStory(t *testing.T) {
 	if _, err := f.start(0, ""); err != nil {
 		t.Fatal(err)
 	}
-	// Rex stops its server once the last window is closed.
-	for _, name := range []string{"blocks", "stopped"} {
-		if err := os.WriteFile(filepath.Join(f.dir, name), nil, 0o600); err != nil {
-			t.Fatal(err)
-		}
+	if err := os.WriteFile(filepath.Join(f.dir, "panes"), nil, 0o600); err != nil {
+		t.Fatal(err)
 	}
 	if _, err := f.start(0, "codex"); err != nil {
 		t.Error(err)
 	}
 }
 
-func TestAHalfOpenedSessionIsClosed(t *testing.T) {
+func TestAnotherServersPaneIsNotOurs(t *testing.T) {
 	f := setup(t, "first")
-	if err := os.WriteFile(filepath.Join(f.dir, "broken"), nil, 0o600); err != nil {
+	w, err := f.start(0, "")
+	if err != nil {
 		t.Fatal(err)
 	}
-	_, err := f.start(0, "")
-	wantErr(t, err, "broken")
-	if b, _ := os.ReadFile(filepath.Join(f.dir, "blocks")); len(b) != 0 {
-		t.Errorf("still open: %s", b)
+	// After a restart, the same ID belongs to something else.
+	if err := os.WriteFile(filepath.Join(f.dir, "started"), []byte("200\n"), 0o600); err != nil {
+		t.Fatal(err)
 	}
-	if st := f.story(0); st.Status != core.StoryTodo {
-		t.Errorf("story is %s", st.Status)
+	_, err = f.Show(t.Context(), w)
+	wantErr(t, err, "is closed")
+	f.sync()
+	if open, _ := f.store.Windows(t.Context()); len(open) != 0 {
+		t.Errorf("still open: %+v", open[0])
+	}
+}
+
+func TestShowSwitchesOrAttaches(t *testing.T) {
+	f := setup(t, "first")
+	w, err := f.start(0, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	attach, err := f.Show(t.Context(), w)
+	if err != nil || attach == nil || !strings.HasSuffix(strings.Join(attach.Args, " "), "-S "+f.dir+" attach-session -t %1") {
+		t.Errorf("got %v, %v", attach, err)
+	}
+	t.Setenv("TMUX", f.dir+",1,0")
+	attach, err = f.Show(t.Context(), w)
+	if err != nil || attach != nil || !strings.Contains(f.calls(), "switch-client -t %1") {
+		t.Errorf("got %v, %v:\n%s", attach, err, f.calls())
+	}
+}
+
+func TestAPlanStartsEveryReadyStory(t *testing.T) {
+	f := setup(t, "first", "second", "third")
+	f.max = 3
+	for _, kind := range []Kind{Plan, Wave} {
+		if n := len(f.targets(kind, 1)); n != 3 {
+			t.Errorf("%s: %d targets, want 3", kind, n)
+		}
+	}
+	windows, err := f.Start(t.Context(), Request{Actor: core.User, Targets: f.targets(Plan, f.plan.ID),
+		Agents: []string{"claude", " codex"}, Fallback: f.dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, w := range windows {
+		names = append(names, w.Agent)
+	}
+	if got := strings.Join(names, " "); got != "claude-1 codex-2 claude-3" {
+		t.Errorf("started %s", got)
+	}
+}
+
+func TestATaskIsStartedAlone(t *testing.T) {
+	f := setup(t, "first")
+	task := f.story(0).Tasks[1]
+	w, err := first(f.Start(t.Context(), Request{Actor: core.User, Targets: f.targets(Task, task.ID), Folder: f.dir}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Do only task 2 of the story", "call release_story"} {
+		if !strings.Contains(f.calls(), want) {
+			t.Errorf("the agent was not told %q:\n%s", want, f.calls())
+		}
+	}
+	if strings.Contains(f.calls(), "all the way to done") {
+		t.Error("the agent was told to finish the story")
+	}
+	if _, err := f.store.UpdateTasks(t.Context(), w.Agent, f.story(0).ID, []core.TaskUpdate{{ID: task.ID, Status: core.TaskDone}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	plan, err := f.store.Plan(t.Context(), f.plan.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = Targets([]*core.Plan{plan}, Task, task.ID)
+	wantErr(t, err, "already done")
+}
+
+func TestWhatCannotBeStarted(t *testing.T) {
+	story := func(id int64, status string) *core.Story { return &core.Story{ID: id, Status: status} }
+	plans := []*core.Plan{
+		{ID: 1, Status: core.PlanDraft, Waves: []*core.Wave{{ID: 1, Stories: []*core.Story{story(1, core.StoryTodo)}}}},
+		{ID: 2, Status: core.PlanActive, Waves: []*core.Wave{
+			{ID: 2, Stories: []*core.Story{story(2, core.StoryDone)}},
+			{ID: 3, Stories: []*core.Story{story(3, core.StoryBlocked)}},
+			{ID: 4, Stories: []*core.Story{story(4, core.StoryTodo)}}}},
+	}
+	for _, c := range []struct {
+		kind Kind
+		id   int64
+		want string
+	}{
+		{Plan, 1, "draft"}, {Wave, 1, "draft"}, {Wave, 2, "finished"}, {Wave, 3, "no story here is ready"},
+		{Plan, 2, "no story here is ready"}, {Wave, 4, "locked"}, {Task, 9, "no task with ID 9"},
+	} {
+		_, err := Targets(plans, c.kind, c.id)
+		wantErr(t, err, c.want)
+	}
+}
+
+func TestTitlesCannotRunCommands(t *testing.T) {
+	f := setup(t, "#(touch evil) #[fg=red]")
+	if _, err := f.start(0, ""); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(f.calls(), "#(touch") {
+		t.Errorf("tmux would expand the title:\n%s", f.calls())
 	}
 }

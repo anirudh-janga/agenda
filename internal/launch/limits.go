@@ -34,7 +34,7 @@ const (
 const resumed = "The usage limit has reset."
 
 func resumePrompt(w *core.Window) string {
-	return fmt.Sprintf("%s Go on with story %d where you stopped. If you are not sure where that was, call claim_story with story_id %d.",
+	return fmt.Sprintf("%s Go on with story %d where you stopped, and do only what you were asked to. If you are not sure where that was, call claim_story with story_id %d.",
 		resumed, w.StoryID, w.StoryID)
 }
 
@@ -230,7 +230,7 @@ func (l *Launcher) watchLimit(ctx context.Context, w *core.Window, story *core.S
 	if now.Sub(before.at) < lookEvery {
 		return nil
 	}
-	screen, err := l.rex.capture(ctx, w)
+	screen, err := l.tmux.capture(ctx, w)
 	if err != nil {
 		return err
 	}
@@ -275,9 +275,9 @@ func (l *Launcher) watchLimit(ctx context.Context, w *core.Window, story *core.S
 	}
 	if claudeMenu.MatchString(tail) {
 		// Otherwise the text would pick something from the menu.
-		if err := l.rex.press(ctx, w, "escape"); err != nil {
+		if err := l.tmux.press(ctx, w, "Escape"); err != nil {
 			return err
 		}
 	}
-	return l.rex.submit(ctx, w, resumePrompt(w))
+	return l.tmux.submit(ctx, w, resumePrompt(w))
 }
