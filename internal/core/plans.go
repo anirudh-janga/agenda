@@ -1,0 +1,564 @@
+package core
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"slices"
+	"time"
+)
+
+// Plan statuses.
+const (
+	PlanDraft    = "draft"
+	PlanActive   = "active"
+	PlanPaused   = "paused"
+	PlanDone     = "done"
+	PlanArchived = "archived"
+)
+
+// Story statuses.
+const (
+	StoryTodo       = "todo"
+	StoryInProgress = "in_progress"
+	StoryBlocked    = "blocked"
+	StoryVerifying  = "verifying"
+	StoryDone       = "done"
+	StoryCancelled  = "cancelled"
+)
+
+// Check kinds and statuses.
+const (
+	Acceptance  = "acceptance"
+	PostSuccess = "post_success"
+
+	CheckPending = "pending"
+	CheckPassed  = "passed"
+	CheckFailed  = "failed"
+)
+
+// Task statuses.
+const (
+	TaskTodo    = "todo"
+	TaskDoing   = "doing"
+	TaskDone    = "done"
+	TaskSkipped = "skipped"
+)
+
+// Plan is a goal broken into ordered waves.
+type Plan struct {
+	ID        int64     `json:"id"`
+	Title     string    `json:"title"`
+	Goal      string    `json:"goal"`
+	Context   string    `json:"context,omitempty"`
+	Kind      string    `json:"kind"`
+	Status    string    `json:"status"`
+	CreatedBy string    `json:"created_by"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+	Waves     []*Wave   `json:"waves"`
+}
+
+// Wave is a set of stories that can be worked on in parallel.
+type Wave struct {
+	ID       int64    `json:"id"`
+	Position int      `json:"position"`
+	Title    string   `json:"title"`
+	Goal     string   `json:"goal,omitempty"`
+	Stories  []*Story `json:"stories"`
+}
+
+// Story is the unit of work an agent claims.
+type Story struct {
+	ID            int64     `json:"id"`
+	Position      int       `json:"position"`
+	Title         string    `json:"title"`
+	Goal          string    `json:"goal"`
+	Details       string    `json:"details"`
+	Status        string    `json:"status"`
+	Assignee      string    `json:"assignee,omitempty"`
+	BlockedReason string    `json:"blocked_reason,omitempty"`
+	Summary       string    `json:"summary,omitempty"`
+	StartedAt     time.Time `json:"started_at,omitzero"`
+	CompletedAt   time.Time `json:"completed_at,omitzero"`
+	Acceptance    []*Check  `json:"acceptance_criteria"`
+	PostSuccess   []*Check  `json:"post_success_checks"`
+	Tasks         []*Task   `json:"tasks"`
+}
+
+// Check is an acceptance criterion or a post-success check.
+type Check struct {
+	ID        int64     `json:"id"`
+	Text      string    `json:"text"`
+	Status    string    `json:"status"`
+	Evidence  string    `json:"evidence,omitempty"`
+	CheckedBy string    `json:"checked_by,omitempty"`
+	CheckedAt time.Time `json:"checked_at,omitzero"`
+}
+
+// Task is one step inside a story.
+type Task struct {
+	ID      int64  `json:"id"`
+	Title   string `json:"title"`
+	Details string `json:"details,omitempty"`
+	Status  string `json:"status"`
+	Note    string `json:"note,omitempty"`
+}
+
+// Closed reports whether no work is left on the story.
+func (s *Story) Closed() bool { return s.Status == StoryDone || s.Status == StoryCancelled }
+
+// Progress counts closed stories.
+func (w *Wave) Progress() (closed, total int) {
+	for _, s := range w.Stories {
+		if s.Closed() {
+			closed++
+		}
+	}
+	return closed, len(w.Stories)
+}
+
+// Progress counts closed stories across all waves.
+func (p *Plan) Progress() (closed, total int) {
+	for _, w := range p.Waves {
+		c, t := w.Progress()
+		closed, total = closed+c, total+t
+	}
+	return closed, total
+}
+
+// CurrentWave is the first wave with work left, or nil when there is none.
+// Waves after it are locked.
+func (p *Plan) CurrentWave() *Wave {
+	for _, w := range p.Waves {
+		if closed, total := w.Progress(); closed < total {
+			return w
+		}
+	}
+	return nil
+}
+
+// NewPlan describes a plan to create. The agent that writes a plan is usually
+// not the one that carries it out, and the work may be months away, so a plan
+// has to hold everything the worker needs to know.
+type NewPlan struct {
+	Title    string    `json:"title" jsonschema:"short name of the plan"`
+	Goal     string    `json:"goal" jsonschema:"the outcome that makes the whole plan worthwhile"`
+	Context  string    `json:"context,omitempty" jsonschema:"background every story shares: constraints, conventions, decisions already made, where things live"`
+	Kind     string    `json:"kind,omitempty" jsonschema:"free-form category such as software, learning, reading or life; defaults to general"`
+	Waves    []NewWave `json:"waves" jsonschema:"ordered; a wave opens only when every story in the one before it is done or cancelled"`
+	Activate bool      `json:"activate,omitempty" jsonschema:"true to make stories claimable at once; otherwise the plan stays a draft to be reviewed"`
+}
+
+// NewWave describes a wave to create.
+type NewWave struct {
+	Title   string     `json:"title" jsonschema:"short name of the wave"`
+	Goal    string     `json:"goal,omitempty" jsonschema:"what is true once this wave is finished"`
+	Stories []NewStory `json:"stories" jsonschema:"stories that can be worked on in parallel"`
+}
+
+// NewStory describes a story to create.
+type NewStory struct {
+	Title       string    `json:"title" jsonschema:"short name of the story"`
+	Goal        string    `json:"goal" jsonschema:"one clear outcome"`
+	Details     string    `json:"details" jsonschema:"everything a less capable model with no other context needs to do this well: approach, files or sources, interfaces, edge cases, what not to do; markdown is fine"`
+	Acceptance  []string  `json:"acceptance_criteria" jsonschema:"at least one; statements that can be shown true or false"`
+	PostSuccess []string  `json:"post_success_checks" jsonschema:"at least one; how to test the result in the real world after the criteria pass"`
+	Tasks       []NewTask `json:"tasks,omitempty" jsonschema:"ordered steps; more can be added while working"`
+}
+
+// NewTask describes a task to create.
+type NewTask struct {
+	Title   string `json:"title" jsonschema:"short name of the step"`
+	Details string `json:"details,omitempty" jsonschema:"how to do it, when the title is not enough"`
+}
+
+func validateTasks(tasks []NewTask) error {
+	for i := range tasks {
+		if err := required(fmt.Sprintf("task %d title", i+1), &tasks[i].Title); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (n *NewStory) validate() error {
+	if err := required("title", &n.Title); err != nil {
+		return err
+	}
+	if err := required("goal", &n.Goal); err != nil {
+		return err
+	}
+	if err := required("details", &n.Details); err != nil {
+		return err
+	}
+	if len(n.Acceptance) == 0 {
+		return errors.New("acceptance_criteria needs at least one entry")
+	}
+	if len(n.PostSuccess) == 0 {
+		return errors.New("post_success_checks needs at least one entry")
+	}
+	return errors.Join(
+		requiredAll("acceptance_criteria entry", n.Acceptance),
+		requiredAll("post_success_checks entry", n.PostSuccess),
+		validateTasks(n.Tasks))
+}
+
+func validateStories(stories []NewStory) error {
+	if len(stories) == 0 {
+		return errors.New("at least one story is required")
+	}
+	for i := range stories {
+		if err := stories[i].validate(); err != nil {
+			return fmt.Errorf("story %d %q: %w", i+1, stories[i].Title, err)
+		}
+	}
+	return nil
+}
+
+func validateWaves(waves []NewWave) error {
+	if len(waves) == 0 {
+		return errors.New("at least one wave is required")
+	}
+	for i := range waves {
+		w := &waves[i]
+		err := required("title", &w.Title)
+		if err == nil {
+			err = validateStories(w.Stories)
+		}
+		if err != nil {
+			return fmt.Errorf("wave %d %q: %w", i+1, w.Title, err)
+		}
+	}
+	return nil
+}
+
+// CreatePlan stores a whole plan, or nothing if any part of it is invalid.
+func (s *Store) CreatePlan(ctx context.Context, actor string, n NewPlan) (*Plan, error) {
+	if err := required("title", &n.Title); err != nil {
+		return nil, err
+	}
+	if err := required("goal", &n.Goal); err != nil {
+		return nil, err
+	}
+	if err := validateWaves(n.Waves); err != nil {
+		return nil, err
+	}
+	if required("kind", &n.Kind) != nil {
+		n.Kind = "general"
+	}
+	status := PlanDraft
+	if n.Activate {
+		status = PlanActive
+	}
+	return s.changePlan(ctx, func(tx *sql.Tx) (int64, error) {
+		now := s.now().UnixMilli()
+		id, err := insert(tx, `INSERT INTO plans (title, goal, context, kind, status, created_by, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, n.Title, n.Goal, n.Context, n.Kind, status, actor, now, now)
+		if err != nil {
+			return 0, err
+		}
+		if err := insertWaves(tx, id, n.Waves); err != nil {
+			return 0, err
+		}
+		return id, s.log(tx, id, 0, actor, "plan_created", "Created the plan as "+status)
+	})
+}
+
+// AddWaves appends waves to a plan. A finished plan becomes active again.
+func (s *Store) AddWaves(ctx context.Context, actor string, planID int64, waves []NewWave) (*Plan, error) {
+	if err := validateWaves(waves); err != nil {
+		return nil, err
+	}
+	return s.changePlan(ctx, func(tx *sql.Tx) (int64, error) {
+		if err := s.extendPlan(tx, planID, actor); err != nil {
+			return 0, err
+		}
+		for _, w := range waves {
+			if err := s.log(tx, planID, 0, actor, "wave_added", "Added wave "+w.Title); err != nil {
+				return 0, err
+			}
+		}
+		return planID, insertWaves(tx, planID, waves)
+	})
+}
+
+// AddStories appends stories to a wave. A finished plan becomes active again.
+func (s *Store) AddStories(ctx context.Context, actor string, waveID int64, stories []NewStory) (*Plan, error) {
+	if err := validateStories(stories); err != nil {
+		return nil, err
+	}
+	return s.changePlan(ctx, func(tx *sql.Tx) (int64, error) {
+		var planID int64
+		if err := tx.QueryRow("SELECT plan_id FROM waves WHERE id = ?", waveID).Scan(&planID); err != nil {
+			return 0, notFound(err, "wave", waveID)
+		}
+		if err := s.extendPlan(tx, planID, actor); err != nil {
+			return 0, err
+		}
+		for _, st := range stories {
+			id, err := insertStory(tx, waveID, st)
+			if err != nil {
+				return 0, err
+			}
+			if err := s.log(tx, planID, id, actor, "story_added", "Added the story"); err != nil {
+				return 0, err
+			}
+		}
+		return planID, nil
+	})
+}
+
+// extendPlan checks that work can be added to a plan, reopening a finished one.
+func (s *Store) extendPlan(tx *sql.Tx, planID int64, actor string) error {
+	status, err := planStatus(tx, planID)
+	if err != nil {
+		return err
+	}
+	switch status {
+	case PlanArchived:
+		return fmt.Errorf("plan %d is archived; make it active before adding to it", planID)
+	case PlanDone:
+		return s.setPlanStatus(tx, planID, actor, PlanActive)
+	}
+	return s.touchPlan(tx, planID)
+}
+
+// SetPlanStatus activates, pauses or archives a plan. "done" is not accepted: a
+// plan is done when its stories are.
+func (s *Store) SetPlanStatus(ctx context.Context, actor string, planID int64, status string) (*Plan, error) {
+	from := map[string][]string{
+		PlanActive:   {PlanDraft, PlanPaused, PlanArchived},
+		PlanPaused:   {PlanActive},
+		PlanArchived: {PlanDraft, PlanActive, PlanPaused, PlanDone},
+	}
+	allowed, ok := from[status]
+	if !ok {
+		return nil, fmt.Errorf("a plan can be set to active, paused or archived, not %q; it becomes done when its stories are", status)
+	}
+	return s.changePlan(ctx, func(tx *sql.Tx) (int64, error) {
+		current, err := planStatus(tx, planID)
+		if err != nil || current == status {
+			return planID, err
+		}
+		if !slices.Contains(allowed, current) {
+			return 0, fmt.Errorf("plan %d is %s and cannot become %s", planID, current, status)
+		}
+		if status == PlanActive {
+			// An archived plan may have been finished already.
+			var open bool
+			if err := tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM stories s JOIN waves w ON w.id = s.wave_id
+				WHERE w.plan_id = ? AND s.status NOT IN ('done', 'cancelled'))`, planID).Scan(&open); err != nil {
+				return 0, err
+			}
+			if !open {
+				status = PlanDone
+			}
+		}
+		return planID, s.setPlanStatus(tx, planID, actor, status)
+	})
+}
+
+func (s *Store) setPlanStatus(tx *sql.Tx, planID int64, actor, status string) error {
+	if _, err := tx.Exec("UPDATE plans SET status = ?, updated_at = ? WHERE id = ?", status, s.now().UnixMilli(), planID); err != nil {
+		return err
+	}
+	return s.log(tx, planID, 0, actor, "plan_"+status, "Plan is now "+status)
+}
+
+func (s *Store) touchPlan(tx *sql.Tx, planID int64) error {
+	_, err := tx.Exec("UPDATE plans SET updated_at = ? WHERE id = ?", s.now().UnixMilli(), planID)
+	return err
+}
+
+func planStatus(tx *sql.Tx, planID int64) (string, error) {
+	var status string
+	err := tx.QueryRow("SELECT status FROM plans WHERE id = ?", planID).Scan(&status)
+	return status, notFound(err, "plan", planID)
+}
+
+// changePlan runs fn in a write transaction and returns the plan it changed.
+func (s *Store) changePlan(ctx context.Context, fn func(*sql.Tx) (int64, error)) (*Plan, error) {
+	var plan *Plan
+	err := s.write(ctx, func(tx *sql.Tx) error {
+		id, err := fn(tx)
+		if err != nil {
+			return err
+		}
+		plan, err = loadPlan(tx, id)
+		return err
+	})
+	return plan, err
+}
+
+func insertWaves(tx *sql.Tx, planID int64, waves []NewWave) error {
+	for _, w := range waves {
+		id, err := insert(tx, `INSERT INTO waves (plan_id, position, title, goal)
+			VALUES (?1, (SELECT COALESCE(MAX(position), 0) + 1 FROM waves WHERE plan_id = ?1), ?2, ?3)`,
+			planID, w.Title, w.Goal)
+		if err != nil {
+			return err
+		}
+		for _, st := range w.Stories {
+			if _, err := insertStory(tx, id, st); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func insertStory(tx *sql.Tx, waveID int64, n NewStory) (int64, error) {
+	id, err := insert(tx, `INSERT INTO stories (wave_id, position, title, goal, details)
+		VALUES (?1, (SELECT COALESCE(MAX(position), 0) + 1 FROM stories WHERE wave_id = ?1), ?2, ?3, ?4)`,
+		waveID, n.Title, n.Goal, n.Details)
+	if err != nil {
+		return 0, err
+	}
+	return id, errors.Join(
+		insertChecks(tx, id, Acceptance, n.Acceptance),
+		insertChecks(tx, id, PostSuccess, n.PostSuccess),
+		insertTasks(tx, id, n.Tasks))
+}
+
+func insertChecks(tx *sql.Tx, storyID int64, kind string, texts []string) error {
+	for _, text := range texts {
+		if _, err := tx.Exec(`INSERT INTO checks (story_id, kind, position, text)
+			VALUES (?1, ?2, (SELECT COALESCE(MAX(position), 0) + 1 FROM checks WHERE story_id = ?1 AND kind = ?2), ?3)`,
+			storyID, kind, text); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func insertTasks(tx *sql.Tx, storyID int64, tasks []NewTask) error {
+	for _, t := range tasks {
+		if _, err := tx.Exec(`INSERT INTO tasks (story_id, position, title, details)
+			VALUES (?1, (SELECT COALESCE(MAX(position), 0) + 1 FROM tasks WHERE story_id = ?1), ?2, ?3)`,
+			storyID, t.Title, t.Details); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Plan returns one plan as a full tree.
+func (s *Store) Plan(ctx context.Context, id int64) (plan *Plan, err error) {
+	err = s.read(ctx, func(tx *sql.Tx) error {
+		plan, err = loadPlan(tx, id)
+		return err
+	})
+	return plan, err
+}
+
+// Plans returns plans as full trees, the most recently created first. With no
+// statuses it returns everything except archived plans.
+func (s *Store) Plans(ctx context.Context, statuses ...string) (plans []*Plan, err error) {
+	if len(statuses) == 0 {
+		statuses = []string{PlanDraft, PlanActive, PlanPaused, PlanDone}
+	}
+	err = s.read(ctx, func(tx *sql.Tx) error {
+		plans, err = loadPlans(tx, "status IN (SELECT value FROM json_each(?))", jsonList(statuses))
+		return err
+	})
+	return plans, err
+}
+
+func loadPlan(tx *sql.Tx, id int64) (*Plan, error) {
+	plans, err := loadPlans(tx, "id = ?", id)
+	if err != nil {
+		return nil, err
+	}
+	if len(plans) == 0 {
+		return nil, notFound(sql.ErrNoRows, "plan", id)
+	}
+	return plans[0], nil
+}
+
+// loadPlans builds the trees of every plan matching where, a condition on the
+// plans table with a single parameter.
+func loadPlans(tx *sql.Tx, where string, arg any) ([]*Plan, error) {
+	plans := []*Plan{}
+	planByID := map[int64]*Plan{}
+	err := query(tx, func(r *sql.Rows) error {
+		p := &Plan{Waves: []*Wave{}}
+		if err := r.Scan(&p.ID, &p.Title, &p.Goal, &p.Context, &p.Kind, &p.Status, &p.CreatedBy, millis{&p.CreatedAt}, millis{&p.UpdatedAt}); err != nil {
+			return err
+		}
+		plans, planByID[p.ID] = append(plans, p), p
+		return nil
+	}, `SELECT id, title, goal, context, kind, status, created_by, created_at, updated_at
+		FROM plans WHERE `+where+` ORDER BY id DESC`, arg)
+	if err != nil {
+		return nil, err
+	}
+
+	inPlans := "(SELECT id FROM plans WHERE " + where + ")"
+	waveByID := map[int64]*Wave{}
+	err = query(tx, func(r *sql.Rows) error {
+		var planID int64
+		w := &Wave{Stories: []*Story{}}
+		if err := r.Scan(&w.ID, &planID, &w.Position, &w.Title, &w.Goal); err != nil {
+			return err
+		}
+		waveByID[w.ID] = w
+		planByID[planID].Waves = append(planByID[planID].Waves, w)
+		return nil
+	}, `SELECT id, plan_id, position, title, goal FROM waves
+		WHERE plan_id IN `+inPlans+` ORDER BY plan_id, position`, arg)
+	if err != nil {
+		return nil, err
+	}
+
+	inWaves := "(SELECT id FROM waves WHERE plan_id IN " + inPlans + ")"
+	storyByID := map[int64]*Story{}
+	err = query(tx, func(r *sql.Rows) error {
+		var waveID int64
+		s := &Story{Acceptance: []*Check{}, PostSuccess: []*Check{}, Tasks: []*Task{}}
+		if err := r.Scan(&s.ID, &waveID, &s.Position, &s.Title, &s.Goal, &s.Details, &s.Status, &s.Assignee,
+			&s.BlockedReason, &s.Summary, millis{&s.StartedAt}, millis{&s.CompletedAt}); err != nil {
+			return err
+		}
+		storyByID[s.ID] = s
+		waveByID[waveID].Stories = append(waveByID[waveID].Stories, s)
+		return nil
+	}, `SELECT id, wave_id, position, title, goal, details, status, assignee, blocked_reason, summary, started_at, completed_at
+		FROM stories WHERE wave_id IN `+inWaves+` ORDER BY wave_id, position`, arg)
+	if err != nil {
+		return nil, err
+	}
+
+	inStories := "(SELECT id FROM stories WHERE wave_id IN " + inWaves + ")"
+	err = query(tx, func(r *sql.Rows) error {
+		var storyID int64
+		var kind string
+		c := &Check{}
+		if err := r.Scan(&c.ID, &storyID, &kind, &c.Text, &c.Status, &c.Evidence, &c.CheckedBy, millis{&c.CheckedAt}); err != nil {
+			return err
+		}
+		if s := storyByID[storyID]; kind == Acceptance {
+			s.Acceptance = append(s.Acceptance, c)
+		} else {
+			s.PostSuccess = append(s.PostSuccess, c)
+		}
+		return nil
+	}, `SELECT id, story_id, kind, text, status, evidence, checked_by, checked_at FROM checks
+		WHERE story_id IN `+inStories+` ORDER BY story_id, kind, position`, arg)
+	if err != nil {
+		return nil, err
+	}
+
+	err = query(tx, func(r *sql.Rows) error {
+		var storyID int64
+		t := &Task{}
+		if err := r.Scan(&t.ID, &storyID, &t.Title, &t.Details, &t.Status, &t.Note); err != nil {
+			return err
+		}
+		storyByID[storyID].Tasks = append(storyByID[storyID].Tasks, t)
+		return nil
+	}, `SELECT id, story_id, title, details, status, note FROM tasks
+		WHERE story_id IN `+inStories+` ORDER BY story_id, position`, arg)
+	return plans, err
+}
