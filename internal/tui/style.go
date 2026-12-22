@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"image/color"
 	"strings"
 	"time"
 
@@ -11,50 +12,87 @@ import (
 	"github.com/anirudh-janga/agenda/internal/core"
 )
 
-// The 16 terminal colors, so agenda follows the user's own theme.
+// palette is the colors that carry meaning. Everything else uses the
+// terminal's own text color.
+type palette struct {
+	red, green, yellow, blue, magenta, cyan, dim, onAccent color.Color
+}
+
 var (
-	red     = lipgloss.NewStyle().Foreground(lipgloss.Red)
-	green   = lipgloss.NewStyle().Foreground(lipgloss.Green)
-	yellow  = lipgloss.NewStyle().Foreground(lipgloss.Yellow)
-	blue    = lipgloss.NewStyle().Foreground(lipgloss.Blue)
-	magenta = lipgloss.NewStyle().Foreground(lipgloss.Magenta)
-	cyan    = lipgloss.NewStyle().Foreground(lipgloss.Cyan)
-	dim     = lipgloss.NewStyle().Foreground(lipgloss.BrightBlack)
-	plain   = lipgloss.NewStyle()
-	bold    = lipgloss.NewStyle().Bold(true)
-	heading = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Cyan)
-	badge   = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Black).Background(lipgloss.Cyan)
+	// The terminal's own colors, so agenda follows the user's theme.
+	darkPalette = palette{lipgloss.Red, lipgloss.Green, lipgloss.Yellow, lipgloss.Blue,
+		lipgloss.Magenta, lipgloss.Cyan, lipgloss.BrightBlack, lipgloss.Black}
+
+	// Light themes often keep yellow, cyan and gray too pale to read as text,
+	// so on a light background agenda brings its own.
+	lightPalette = palette{lipgloss.Color("#b42318"), lipgloss.Color("#1a7f37"), lipgloss.Color("#8a5a00"),
+		lipgloss.Color("#0550ae"), lipgloss.Color("#7d3fc4"), lipgloss.Color("#0b6e82"),
+		lipgloss.Color("#5f6672"), lipgloss.Color("#ffffff")}
 )
+
+var (
+	plain = lipgloss.NewStyle()
+	bold  = lipgloss.NewStyle().Bold(true)
+
+	red, green, yellow, blue, magenta, cyan, dim, heading, badge lipgloss.Style
+
+	// looks maps every status in core to how it is drawn, and runLooks does so
+	// for the runs of a routine.
+	looks, runLooks map[string]look
+
+	accent color.Color
+)
+
+func init() { use(darkPalette) }
+
+// use sets the colors of everything drawn from now on. Only the update loop
+// may call it, because drawing reads them.
+func use(p palette) {
+	text := func(c color.Color) lipgloss.Style { return lipgloss.NewStyle().Foreground(c) }
+	red, green, yellow, blue = text(p.red), text(p.green), text(p.yellow), text(p.blue)
+	magenta, cyan, dim = text(p.magenta), text(p.cyan), text(p.dim)
+	accent = p.cyan
+	heading = cyan.Bold(true)
+	badge = text(p.onAccent).Bold(true).Background(p.cyan)
+	looks = statusLooks()
+	runLooks = map[string]look{
+		core.RunSent:    {"○", plain},
+		core.RunRead:    {"◐", yellow},
+		core.RunAcked:   {"✓", green},
+		core.RunSkipped: {"–", dim},
+	}
+}
 
 type look struct {
 	glyph string
 	style lipgloss.Style
 }
 
-// looks maps every status in core to how it is drawn.
-var looks = map[string]look{
-	core.PlanDraft:    {"◌", magenta},
-	core.PlanActive:   {"●", blue},
-	core.PlanPaused:   {"‖", yellow},
-	core.PlanDone:     {"✓", green}, // also stories and tasks
-	core.PlanArchived: {"▪", dim},
+func statusLooks() map[string]look {
+	return map[string]look{
+		core.PlanDraft:    {"◌", magenta},
+		core.PlanActive:   {"●", blue},
+		core.PlanPaused:   {"‖", yellow},
+		core.PlanDone:     {"✓", green}, // also stories and tasks
+		core.PlanArchived: {"▪", dim},
 
-	core.WaveLocked:   {"·", dim},
-	core.WaveOpen:     {"◆", blue},
-	core.WaveFinished: {"✓", green},
+		core.WaveLocked:   {"·", dim},
+		core.WaveOpen:     {"◆", blue},
+		core.WaveFinished: {"✓", green},
 
-	core.StoryTodo:       {"○", plain}, // also tasks
-	core.StoryInProgress: {"◐", yellow},
-	core.StoryBlocked:    {"✗", red},
-	core.StoryVerifying:  {"◎", magenta},
-	core.StoryCancelled:  {"–", dim},
+		core.StoryTodo:       {"○", plain}, // also tasks
+		core.StoryInProgress: {"◐", yellow},
+		core.StoryBlocked:    {"✗", red},
+		core.StoryVerifying:  {"◎", magenta},
+		core.StoryCancelled:  {"–", dim},
 
-	core.CheckPending: {"○", dim},
-	core.CheckPassed:  {"✓", green},
-	core.CheckFailed:  {"✗", red},
+		core.CheckPending: {"○", dim},
+		core.CheckPassed:  {"✓", green},
+		core.CheckFailed:  {"✗", red},
 
-	core.TaskDoing:   {"◐", yellow},
-	core.TaskSkipped: {"–", dim},
+		core.TaskDoing:   {"◐", yellow},
+		core.TaskSkipped: {"–", dim},
+	}
 }
 
 func glyph(status string) string {

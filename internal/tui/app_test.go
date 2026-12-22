@@ -2,6 +2,8 @@ package tui
 
 import (
 	"fmt"
+	"image/color"
+	"math"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -371,4 +373,47 @@ func TestRoutineActions(t *testing.T) {
 	h.wellFormed()
 	h.press("p")
 	h.see("Resumed Review", "● next")
+}
+
+func TestColorsAreReadableOnALightBackground(t *testing.T) {
+	luminance := func(c color.Color) float64 {
+		r, g, b, _ := c.RGBA()
+		channel := func(v uint32) float64 {
+			f := float64(v) / 0xffff
+			if f <= 0.04045 {
+				return f / 12.92
+			}
+			return math.Pow((f+0.055)/1.055, 2.4)
+		}
+		return 0.2126*channel(r) + 0.7152*channel(g) + 0.0722*channel(b)
+	}
+	p := lightPalette
+	for i, c := range []color.Color{p.red, p.green, p.yellow, p.blue, p.magenta, p.cyan, p.dim} {
+		// 4.5 is what WCAG asks for normal text.
+		if ratio := 1.05 / (luminance(c) + 0.05); ratio < 4.5 {
+			t.Errorf("color %d has contrast %.1f on white", i, ratio)
+		}
+	}
+}
+
+func TestFollowsTheTerminalBackground(t *testing.T) {
+	t.Cleanup(func() { use(darkPalette) })
+	h := start(t, 100, 30)
+	h.create(newPlan("Alpha", "one"))
+	dark := h.render()
+	h.Update(tea.BackgroundColorMsg{Color: color.White})
+	light := h.render()
+	if light == dark {
+		t.Error("a light background changed nothing")
+	}
+	if ansi.Strip(light) != ansi.Strip(dark) {
+		t.Error("a light background changed the text")
+	}
+	if _, cmd := h.Update(tea.FocusMsg{}); cmd == nil {
+		t.Error("coming back does not check the background again")
+	}
+	h.Update(tea.BackgroundColorMsg{Color: color.Black})
+	if h.render() != dark {
+		t.Error("a dark background did not bring the first colors back")
+	}
 }

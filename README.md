@@ -10,6 +10,10 @@ Press `d` on any row for its details.
 
 ![Story details](docs/screenshots/details.png)
 
+Colors adapt to light and dark terminals.
+
+![The plan tree in a light terminal](docs/screenshots/plans-light.png)
+
 ## How it works
 
 - A **plan** has ordered **waves**. A wave has **stories** that can be done in parallel. The next wave opens when the current one is finished.

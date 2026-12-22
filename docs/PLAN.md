@@ -125,6 +125,7 @@ run for months.
 - Accept: every row, on all screens, shows its state separated by dots: next to the
   title when it is one word, under it when there is more
 - Accept: live refresh keeps the selection and what is open
+- Accept: readable on light and dark terminal backgrounds
 - Accept: usable at 80×24, no broken layout on resize
 - Post-success: watch an agent's changes appear without pressing a key
 
