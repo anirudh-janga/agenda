@@ -156,3 +156,7 @@ go test -race ./...
 ```
 
 `internal/core` holds the rules and all the SQL. The MCP server, the scheduler and the UI go through it. The design and the story list are in [docs/PLAN.md](docs/PLAN.md).
+
+## License
+
+[MIT](LICENSE)
