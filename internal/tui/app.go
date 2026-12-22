@@ -91,6 +91,7 @@ type app struct {
 type data struct {
 	plans    []*core.Plan
 	messages []*core.Message
+	routines []*core.Routine
 	agents   []*core.Agent
 	activity []*core.Activity
 	// about is the row that activity belongs to.
@@ -120,7 +121,7 @@ const activeFor = 2 * time.Minute
 const messageLimit = 500
 
 func newApp(ctx context.Context, o Options) *app {
-	a := &app{Options: o, ctx: ctx, screens: []screen{newPlans(), messages{}, agents{}}}
+	a := &app{Options: o, ctx: ctx, screens: []screen{newPlans(), messages{}, routines{}, agents{}}}
 	a.lists = make([]list, len(a.screens))
 	return a
 }
@@ -144,6 +145,9 @@ func (a *app) load() tea.Cmd {
 			return m
 		}
 		if m.messages, m.err = store.Messages(ctx, "", messageLimit); m.err != nil {
+			return m
+		}
+		if m.routines, m.err = store.Routines(ctx); m.err != nil {
 			return m
 		}
 		if m.agents, m.err = store.Agents(ctx); m.err != nil {
@@ -476,6 +480,7 @@ const helpText = `
    a  p              activate or pause the selected plan
    u                 unblock the selected story
    c  r  a           on messages: compose, reply, ack
+   p  x              on routines: pause or resume, run now
 
  Moving
    ↑ ↓  or  j k      move the selection
@@ -485,7 +490,7 @@ const helpText = `
    g  G              first and last
    PgUp PgDn         one page
    tab               switch between the list and the details
-   1  2  3           switch screens
+   1  2  3  4        switch screens
 
  Marks
    ○ to do   ◐ in progress   ◎ verifying   ✓ done
