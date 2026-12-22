@@ -173,6 +173,12 @@ to use it well, whichever harness it runs in.
 - Accept: an end-to-end test drives the built binary
 - Post-success: follow the README from scratch with a real agent client
 
+### 5.3 Releases
+**Goal:** agenda can be installed without Go.
+- Accept: a version tag publishes archives for macOS and Linux, on Intel and ARM
+- Accept: each release has checksums, and the binary reports the tag as its version
+- Post-success: the README's download command installs a working agenda
+
 ## Wave 6: Agents in Rex windows
 
 [Rex](https://www.superlogical.com/rex/docs/) is a terminal whose sessions, windows
