@@ -116,7 +116,7 @@ func TestStoryOverHTTP(t *testing.T) {
 
 	brief := worker.ok("claim_story", object{"agent": "worker"})
 	st := brief["story"].(object)
-	if brief["plan_context"] != "evenings only" || st["details"] != "Run scripts/copy.sh against staging first" {
+	if brief["plan_context"] != "no downtime" || st["details"] != "Run scripts/copy.sh against staging first" {
 		t.Errorf("the brief is not self-contained: %v", brief)
 	}
 	id := st["id"]
