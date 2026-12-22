@@ -43,10 +43,10 @@ func add[In interface{ name() string }](s *mcp.Server, store *core.Store, log *s
 		}
 		out, err := do(ctx, agent, in)
 		if err != nil {
-			log.Info("tool refused", "tool", name, "agent", agent, "error", err)
+			log.Warn("tool refused", "tool", name, "agent", agent, "error", err)
 			return nil, nil, err
 		}
-		log.Debug("tool", "tool", name, "agent", agent)
+		log.Debug("tool called", "tool", name, "agent", agent)
 		return nil, out, nil
 	})
 }

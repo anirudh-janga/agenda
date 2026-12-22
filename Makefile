@@ -14,7 +14,7 @@ install: build
 	@echo "Installed $(DESTDIR)$(BINDIR)/agenda"
 	@case ":$$PATH:" in *":$(BINDIR):"*) ;; \
 		*) echo "Add $(BINDIR) to your PATH to run it as \"agenda\"." ;; esac
-	@echo "Next: \"agenda init\" to set up, then \"agenda serve\"."
+	@echo "Next: \"agenda init\" to set up, then \"agenda\"."
 
 # Leaves the config and the database alone.
 uninstall:

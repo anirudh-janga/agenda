@@ -72,7 +72,7 @@ const Template = `# agenda configuration. Every setting is optional; these are t
 path = "~/.local/share/agenda/agenda.db"
 
 [server]
-# Where "agenda serve" listens. Agents connect to http://<addr>/mcp
+# Where the MCP server listens. Agents connect to http://<addr>/mcp
 addr = "127.0.0.1:7777"
 # When set, clients must send "Authorization: Bearer <token>".
 # Required if addr is anything other than this machine.
@@ -98,7 +98,7 @@ theme = "auto"
 agent = "claude"
 # How many unfinished stories may have a window at once.
 max = 4
-# The Rex command. Give the full path if "agenda serve" cannot find it.
+# The Rex command. Give the full path if agenda cannot find it.
 rex = "rex"
 # When an agent has run into its usage limit, tell it to go on once the limit
 # resets. When false, agenda only shows the limit.

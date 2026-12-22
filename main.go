@@ -17,12 +17,14 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
 	"github.com/anirudh-janga/agenda/internal/config"
 	"github.com/anirudh-janga/agenda/internal/core"
 	"github.com/anirudh-janga/agenda/internal/launch"
+	"github.com/anirudh-janga/agenda/internal/logfile"
 	"github.com/anirudh-janga/agenda/internal/mcpserver"
 	"github.com/anirudh-janga/agenda/internal/scheduler"
 	"github.com/anirudh-janga/agenda/internal/tui"
@@ -46,10 +48,12 @@ const usage = `agenda plans and tracks work done by agents.
 Usage:
   agenda [-config FILE] [command]
 
-With no command, agenda opens the terminal UI.
+With no command, agenda opens the terminal UI and runs the MCP server while it
+is open.
 
 Commands:
-  serve         Run the MCP server that agents connect to, and the routines
+  serve         Run the MCP server and the routines without the UI, to keep
+                them going when the UI is closed
   start STORY   Open a Rex window with an agent that carries out the story
                 [-with AGENT] [-folder DIR]; give several IDs to start several
   agents        List the agents that can be started
@@ -140,13 +144,63 @@ func open(ctx context.Context, configPath string) (config.Config, *core.Store, e
 	return c, store, err
 }
 
+// openTUI shows the UI and runs the server behind it, unless another agenda
+// already does.
 func openTUI(ctx context.Context, configPath string) error {
 	c, store, err := open(ctx, configPath)
 	if err != nil {
 		return err
 	}
 	defer store.Close()
-	return tui.Run(ctx, tui.Options{Store: store, Launch: launch.New(store, c.Launch), Refresh: time.Duration(c.TUI.Refresh), Theme: c.TUI.Theme, Addr: c.Server.Addr})
+	server := &embedded{listen: func() (net.Listener, error) { return net.Listen("tcp", c.Server.Addr) },
+		serve: func(ctx context.Context, l net.Listener) error { return serveOn(ctx, c, store, l) }, retry: takeOver}
+	serverCtx, stop := context.WithCancel(ctx)
+	var background sync.WaitGroup
+	defer background.Wait() // before the store closes
+	defer stop()
+	background.Go(func() { server.run(serverCtx) })
+	return tui.Run(ctx, tui.Options{Store: store, Launch: launch.New(store, c.Launch), Refresh: time.Duration(c.TUI.Refresh),
+		Theme: c.TUI.Theme, Addr: c.Server.Addr, LogPath: logfile.Path(c.Database.Path), Problem: server.problem})
+}
+
+// takeOver is how often the UI checks whether the server that it relies on has
+// stopped. It leaves "agenda serve" time to restart.
+const takeOver = 5 * time.Second
+
+// embedded is the server inside the UI. When the address is taken, most likely
+// by another agenda, it waits for its turn.
+type embedded struct {
+	listen func() (net.Listener, error)
+	serve  func(context.Context, net.Listener) error
+	retry  time.Duration
+	failed atomic.Pointer[string]
+}
+
+func (e *embedded) run(ctx context.Context) {
+	for {
+		l, err := e.listen()
+		if err == nil {
+			e.failed.Store(nil)
+			err = e.serve(ctx, l)
+		}
+		if err != nil {
+			why := "server: " + err.Error()
+			e.failed.Store(&why)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(e.retry):
+		}
+	}
+}
+
+// problem says why the server is not running here, or "".
+func (e *embedded) problem() string {
+	if why := e.failed.Load(); why != nil {
+		return *why
+	}
+	return ""
 }
 
 func serve(ctx context.Context, configPath string) error {
@@ -155,26 +209,46 @@ func serve(ctx context.Context, configPath string) error {
 		return err
 	}
 	defer store.Close()
-	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
+	l, err := net.Listen("tcp", c.Server.Addr)
+	if err != nil {
+		return fmt.Errorf("%w (is agenda already running? Its UI is a server too)", err)
+	}
+	return serveOn(ctx, c, store, l, slog.NewTextHandler(os.Stderr, nil))
+}
+
+// serveOn runs the MCP server and everything that works in the background
+// until ctx is cancelled. It logs to the log file, and to the handlers in also.
+func serveOn(ctx context.Context, c config.Config, store *core.Store, l net.Listener, also ...slog.Handler) error {
+	defer l.Close()
+	file, err := logfile.Open(logfile.Path(c.Database.Path))
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	log := slog.New(slog.NewMultiHandler(append(also,
+		slog.NewJSONHandler(file, &slog.HandlerOptions{Level: slog.LevelDebug}))...))
 	handler, err := mcpserver.Handler(mcpserver.Options{Store: store, Token: c.Server.Token,
 		Version: version(), Timezone: c.Scheduler.Timezone, Skills: skills(), Log: log})
 	if err != nil {
 		return err
 	}
-	l, err := net.Listen("tcp", c.Server.Addr)
-	if err != nil {
-		return fmt.Errorf("%w (is agenda already running?)", err)
-	}
 	log.Info("serving", "url", fmt.Sprintf("http://%s/mcp", l.Addr()), "database", c.Database.Path)
+	ctx, cancel := context.WithCancel(ctx)
 	var background sync.WaitGroup
-	defer background.Wait() // before the store closes
+	defer background.Wait() // before the log and the store close
+	defer cancel()
 	background.Go(func() { launch.New(store, c.Launch).Run(ctx, log) })
 	if c.Scheduler.Enabled {
 		background.Go(func() { scheduler.Run(ctx, store, log) })
 	} else {
 		log.Warn("routines are off: scheduler.enabled is false")
 	}
-	return mcpserver.Serve(ctx, l, handler)
+	if err := mcpserver.Serve(ctx, l, handler, log); err != nil {
+		log.Error("the server failed", "error", err)
+		return err
+	}
+	log.Info("stopped")
+	return nil
 }
 
 // start opens a window for each story. Several agents take turns.

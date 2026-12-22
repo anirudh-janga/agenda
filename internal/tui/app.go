@@ -15,6 +15,7 @@ import (
 
 	"github.com/anirudh-janga/agenda/internal/core"
 	"github.com/anirudh-janga/agenda/internal/launch"
+	"github.com/anirudh-janga/agenda/internal/logfile"
 )
 
 // Options configures the interface.
@@ -24,6 +25,10 @@ type Options struct {
 	Refresh time.Duration
 	// Addr is where the MCP server should be listening.
 	Addr string
+	// LogPath is the server's log file.
+	LogPath string
+	// Problem says why this process cannot run the server, or "".
+	Problem func() string
 	// Theme is "light", "dark", or "auto" to ask the terminal.
 	Theme string
 }
@@ -150,7 +155,10 @@ type data struct {
 	activity []*core.Activity
 	// about is the row that activity belongs to.
 	about  string
+	logs   []logfile.Entry // newest first
 	server bool
+	// problem is what keeps the server or its log from working.
+	problem string
 }
 
 type loadedMsg struct {
@@ -175,7 +183,7 @@ const activeFor = 2 * time.Minute
 const messageLimit = 500
 
 func newApp(ctx context.Context, o Options) *app {
-	a := &app{Options: o, ctx: ctx, screens: []screen{newPlans(), messages{}, routines{}, agents{}}}
+	a := &app{Options: o, ctx: ctx, screens: []screen{newPlans(), messages{}, routines{}, agents{}, &logs{}}}
 	a.lists = make([]list, len(a.screens))
 	return a
 }
@@ -203,11 +211,20 @@ func (a *app) tick() tea.Cmd {
 // load reads everything the screens show. It runs outside the update loop, so
 // it only touches values copied here.
 func (a *app) load() tea.Cmd {
-	ctx, store, addr := a.ctx, a.Store, a.Addr
+	ctx, store, addr, logPath, problem := a.ctx, a.Store, a.Addr, a.LogPath, a.Problem
 	about := a.lists[0].selected()
 	return func() tea.Msg {
 		m := loadedMsg{at: time.Now()}
 		m.server = serverUp(ctx, addr)
+		if !m.server && problem != nil {
+			m.problem = problem()
+		}
+		if logPath != "" {
+			var err error
+			if m.logs, err = logfile.Read(logPath, logLimit); err != nil && m.problem == "" {
+				m.problem = err.Error()
+			}
+		}
 		m.about = about
 		if m.plans, m.err = store.Plans(ctx, core.PlanDraft, core.PlanActive, core.PlanPaused, core.PlanDone, core.PlanArchived); m.err != nil {
 			return m
@@ -394,6 +411,9 @@ func (a *app) rebuild() {
 	key := l.selected()
 	l.rows = a.screens[a.tab].rows(a)
 	l.cursor = min(l.cursor, max(0, len(l.rows)-1))
+	if _, live := a.screens[a.tab].(*logs); live && l.cursor == 0 && !a.dialog {
+		key = l.selected() // at the top, stay with the newest
+	}
 	for i, r := range l.rows {
 		if r.key == key {
 			l.cursor = i // follow the row when others appear above it
@@ -471,6 +491,9 @@ func (a *app) header() string {
 	right := red.Render("○ server off")
 	if a.data.server {
 		right = green.Render("●") + dim.Render(" "+a.Addr)
+		if ansi.StringWidth(left)+ansi.StringWidth(right)+2 > a.width {
+			right = green.Render("●") // the tabs matter more than the address
+		}
 	}
 	return spread(left, right+" ", a.width)
 }
@@ -485,6 +508,9 @@ func (a *app) footer() string {
 			style = red
 		}
 		return fit(style.Render(" "+oneLine(a.notice)), a.width)
+	}
+	if a.data.problem != "" && a.form == nil {
+		return fit(red.Render(" "+oneLine(a.data.problem)), a.width)
 	}
 	if a.form != nil {
 		return fit(dim.Render(" ctrl+s send  tab next field  esc cancel"), a.width)
@@ -589,6 +615,7 @@ const helpText = `
    o                 go to the window of a story
    c  r  a           on messages: compose, reply, ack
    p  x              on routines: pause or resume, run now
+   f                 on plans and logs: choose what to show
 
  Moving
    ↑ ↓  or  j k      move the selection
@@ -598,7 +625,7 @@ const helpText = `
    g  G              first and last
    PgUp PgDn         one page
    d                 open the details; d or esc closes them
-   1  2  3  4        switch screens
+   1 to 5            switch screens
 
  Marks
    ○ to do   ◐ in progress   ◎ verifying   ✓ done

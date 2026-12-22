@@ -18,7 +18,7 @@ over months.
         │ MCP over HTTP              │ keyboard
         ▼                            ▼
  ┌──────────────┐            ┌──────────────┐
- │ agenda serve │            │ agenda (TUI) │
+ │ server       │            │ TUI          │
  │ MCP tools    │            └──────┬───────┘
  │ scheduler    │                   │
  └──────┬───────┘                   │
@@ -27,12 +27,16 @@ over months.
                  SQLite (WAL)          config.toml
 ```
 
+`agenda` runs both in one process. `agenda serve` runs only the server. Whichever
+agenda has the address serves; a UI that finds it taken waits to take over.
+
 | Package | Job |
 | --- | --- |
 | `internal/config` | Load and validate the TOML file, resolve paths |
 | `internal/core` | The rules and the database. The only package that writes SQL |
 | `internal/mcpserver` | Turns MCP tool calls into core operations |
 | `internal/scheduler` | Fires routines when they are due |
+| `internal/logfile` | Keeps the server's log in a file that the TUI shows |
 | `internal/tui` | Reads core, draws it, sends the few human actions |
 
 ### Decisions
