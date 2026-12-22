@@ -153,7 +153,16 @@ run for months.
 
 ## Wave 5: Ready for daily use
 
-### 5.1 Ship it
+### 5.1 Plugin for any agent harness
+**Goal:** installing one plugin gives an agent the MCP connection and the skills
+to use it well, whichever harness it runs in.
+- Accept: one skill per level: plan, wave, story and task, plus messages and routines
+- Accept: skills use the open `SKILL.md` format and name no particular harness
+- Accept: the MCP server is registered by the plugin
+- Accept: a harness without plugin support can still use the same files
+- Post-success: a real agent with only the plugin installed plans and finishes a story
+
+### 5.2 Ship it
 **Goal:** a new user goes from clone to a working agent loop with the README.
 - Accept: README covers setup, connecting an agent, looping and running at login
 - Accept: `agenda backup` makes a consistent copy while the server is running

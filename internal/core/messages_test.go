@@ -1,0 +1,154 @@
+package core
+
+import (
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func subjects(list []*Message) string {
+	var out []string
+	for _, m := range list {
+		out = append(out, m.Subject)
+	}
+	return strings.Join(out, "; ")
+}
+
+func seen(t *testing.T, s *Store, names ...string) {
+	t.Helper()
+	for _, name := range names {
+		if err := s.Seen(t.Context(), name); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestConversationSurvivesRestart(t *testing.T) {
+	path, ctx := filepath.Join(t.TempDir(), "agenda.db"), t.Context()
+	s := open(t, path)
+	seen(t, s, "ann", "bob")
+	m := must[[]*Message](t)(s.Send(ctx, "ann", NewMessage{To: "bob", Subject: "Hi", Body: "ready?"}))[0]
+
+	s = open(t, path) // bob reads, then crashes before acking
+	if got := must[[]*Message](t)(s.Inbox(ctx, "bob", 0)); len(got) != 1 || got[0].ReadAt.IsZero() {
+		t.Fatalf("unexpected inbox %+v", got)
+	}
+	s = open(t, path)
+	if got := must[[]*Message](t)(s.Inbox(ctx, "bob", 0)); len(got) != 1 || got[0].ID != m.ID {
+		t.Fatal("an unacked message was not delivered again")
+	}
+	wantErr(t, s.Ack(ctx, "ann", []int64{m.ID}, ""), "no message")
+	for _, note := range []string{"on it", "ignored"} {
+		if err := s.Ack(ctx, "bob", []int64{m.ID}, note); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := must[[]*Message](t)(s.Inbox(ctx, "bob", 0)); len(got) != 0 {
+		t.Error("an acked message was delivered again")
+	}
+	if got := must[[]*Message](t)(s.Messages(ctx, "ann", 10)); got[0].AckedAt.IsZero() || got[0].AckNote != "on it" {
+		t.Errorf("the sender cannot see the ack: %+v", got[0])
+	}
+	r := must[[]*Message](t)(s.Send(ctx, "bob", NewMessage{ReplyTo: m.ID, Body: "yes"}))[0]
+	if r.Recipient != "ann" || r.Subject != "Re: Hi" {
+		t.Errorf("unexpected reply %+v", r)
+	}
+	_, err := s.Send(ctx, "eve", NewMessage{ReplyTo: m.ID, Body: "me too"})
+	wantErr(t, err, "no message")
+}
+
+func TestBroadcastHasOneAckPerRecipient(t *testing.T) {
+	s, ctx := newStore(t), t.Context()
+	seen(t, s, "old")
+	s.now = func() time.Time { return time.Now().Add(recentAgent + time.Hour) }
+	seen(t, s, "ann", "bob")
+	sent := must[[]*Message](t)(s.Send(ctx, "ann", NewMessage{To: Everyone, Subject: "s", Body: "b"}))
+	if len(sent) != 2 || sent[0].Recipient != "bob" || sent[1].Recipient != User {
+		t.Fatalf("unexpected recipients: %+v", sent)
+	}
+	if err := s.Ack(ctx, "bob", []int64{sent[0].ID}, ""); err != nil {
+		t.Fatal(err)
+	}
+	if len(must[[]*Message](t)(s.Inbox(ctx, User, 0))) != 1 {
+		t.Error("one recipient's ack affected another")
+	}
+}
+
+func TestInboxWaitsForAMessage(t *testing.T) {
+	s, ctx := newStore(t), t.Context()
+	go func() {
+		time.Sleep(100 * time.Millisecond)
+		s.Send(ctx, "ann", NewMessage{To: "bob", Subject: "late", Body: "b"})
+	}()
+	start := time.Now()
+	if got := must[[]*Message](t)(s.Inbox(ctx, "bob", 10*time.Second)); subjects(got) != "late" || time.Since(start) > 5*time.Second {
+		t.Errorf("got %q after %s", subjects(got), time.Since(start))
+	}
+}
+
+func TestAgendaAnswers(t *testing.T) {
+	s, _ := activePlan(t)
+	ctx := t.Context()
+	for body, want := range map[string]string{"Status": `Plan 1 "Plan" is active with 0 of 3 stories finished, in wave 1 "One".`, "hello": "automatically"} {
+		m := must[[]*Message](t)(s.Send(ctx, "ann", NewMessage{To: System, Subject: "q", Body: body}))[0]
+		if m.AckedAt.IsZero() {
+			t.Error("agenda did not ack")
+		}
+		in := must[[]*Message](t)(s.Inbox(ctx, "ann", 0))
+		if len(in) != 1 || in[0].Sender != System || !strings.Contains(in[0].Body, want) {
+			t.Errorf("unexpected answer to %q: %+v", body, in)
+		}
+		if err := s.Ack(ctx, "ann", []int64{in[0].ID}, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestAgendaAnnouncesWhatHappens(t *testing.T) {
+	s, ctx := newStore(t), t.Context()
+	seen(t, s, "w", "x")
+	p := must[*Plan](t)(s.CreatePlan(ctx, "planner", twoWaves()))
+	a := must[*Brief](t)(s.ClaimNext(ctx, "w", 0)).Story
+	must[*Brief](t)(s.BlockStory(ctx, "w", a.ID, "need a key"))
+	must[*Brief](t)(s.ReleaseStory(ctx, User, a.ID, "use this one"))
+	must[*Brief](t)(s.ClaimStory(ctx, "w", a.ID, false))
+	finish(t, s, "w", a)
+	b := must[*Brief](t)(s.ClaimNext(ctx, "w", 0)).Story
+	must[*Brief](t)(s.ClaimStory(ctx, "x", b.ID, true))
+	must[*Brief](t)(s.CancelStory(ctx, User, b.ID, "no"))
+	must[*Brief](t)(s.CancelStory(ctx, User, p.Waves[1].Stories[0].ID, "no"))
+
+	for name, want := range map[string]string{
+		"w":       `Wave 1 "One" is open; Story 1 was released; Story 2 was taken over; Wave 2 "Two" is open`,
+		"x":       `Wave 1 "One" is open; Story 2 was cancelled; Wave 2 "Two" is open`,
+		"planner": "Story 1 is blocked; Plan 1 is done",
+		User:      "Story 1 is blocked; Plan 1 is done",
+	} {
+		if got := subjects(must[[]*Message](t)(s.Inbox(ctx, name, 0))); got != want {
+			t.Errorf("%s got  %q\nwant %q", name, got, want)
+		}
+	}
+}
+
+func TestAgentNames(t *testing.T) {
+	s := newStore(t)
+	for _, name := range []string{"", "Ann", "a b", User, System, Everyone} {
+		if s.Seen(t.Context(), name) == nil {
+			t.Errorf("%q was accepted", name)
+		}
+	}
+	seen(t, s, "claude-1.a_b")
+}
+
+func TestAgentsShowTheirWork(t *testing.T) {
+	s, _ := activePlan(t)
+	ctx := t.Context()
+	seen(t, s, "w")
+	must[*Brief](t)(s.ClaimNext(ctx, "w", 0))
+	must[[]*Message](t)(s.Send(ctx, User, NewMessage{To: "w", Subject: "s", Body: "b"}))
+	a := must[[]*Agent](t)(s.Agents(ctx))
+	if len(a) != 1 || a[0].Waiting != 1 || a[0].Stories[0] != "1 a (in_progress)" {
+		t.Errorf("unexpected agents %+v", a[0])
+	}
+}
