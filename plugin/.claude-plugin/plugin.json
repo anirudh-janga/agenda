@@ -1,0 +1,6 @@
+{
+  "name": "agenda",
+  "version": "0.1.0",
+  "description": "Plan and carry out long-running work with agenda: plans, waves, stories, tasks, messages and routines.",
+  "mcpServers": "./mcp.json"
+}

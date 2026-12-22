@@ -183,7 +183,7 @@ type NewStory struct {
 	Details     string    `json:"details" jsonschema:"everything a less capable model with no other context needs to do this well: approach, files or sources, interfaces, edge cases, what not to do; markdown is fine"`
 	Acceptance  []string  `json:"acceptance_criteria" jsonschema:"at least one; statements that can be shown true or false"`
 	PostSuccess []string  `json:"post_success_checks" jsonschema:"at least one; how to test the result in the real world after the criteria pass"`
-	Tasks       []NewTask `json:"tasks,omitempty" jsonschema:"ordered steps; more can be added while working"`
+	Tasks       []NewTask `json:"tasks,omitempty" jsonschema:"ordered steps of the work itself, not of testing the checks; more can be added while working"`
 }
 
 // NewTask describes a task to create.

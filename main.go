@@ -3,9 +3,11 @@ package main
 
 import (
 	"context"
+	"embed"
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net"
 	"os"
@@ -20,6 +22,19 @@ import (
 	"github.com/anirudh-janga/agenda/internal/scheduler"
 	"github.com/anirudh-janga/agenda/internal/tui"
 )
+
+// The plugin's skills are built in, so the server can offer them as prompts.
+//
+//go:embed plugin/skills
+var pluginFiles embed.FS
+
+func skills() fs.FS {
+	sub, err := fs.Sub(pluginFiles, "plugin/skills")
+	if err != nil {
+		panic(err) // the path is fixed at build time
+	}
+	return sub
+}
 
 const usage = `agenda plans and tracks work done by agents.
 
@@ -125,11 +140,16 @@ func serve(ctx context.Context, configPath string) error {
 		return err
 	}
 	defer store.Close()
+	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
+	handler, err := mcpserver.Handler(mcpserver.Options{Store: store, Token: c.Server.Token,
+		Version: version(), Timezone: c.Scheduler.Timezone, Skills: skills(), Log: log})
+	if err != nil {
+		return err
+	}
 	l, err := net.Listen("tcp", c.Server.Addr)
 	if err != nil {
 		return fmt.Errorf("%w (is agenda already running?)", err)
 	}
-	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	log.Info("serving", "url", fmt.Sprintf("http://%s/mcp", l.Addr()), "database", c.Database.Path)
 	if c.Scheduler.Enabled {
 		done := make(chan struct{})
@@ -141,8 +161,7 @@ func serve(ctx context.Context, configPath string) error {
 	} else {
 		log.Warn("routines are off: scheduler.enabled is false")
 	}
-	return mcpserver.Serve(ctx, l, mcpserver.Handler(mcpserver.Options{
-		Store: store, Token: c.Server.Token, Version: version(), Timezone: c.Scheduler.Timezone, Log: log}))
+	return mcpserver.Serve(ctx, l, handler)
 }
 
 func version() string {
