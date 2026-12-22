@@ -1,0 +1,187 @@
+package mcpserver
+
+import (
+	"context"
+	"encoding/json"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/anirudh-janga/agenda/internal/core"
+)
+
+func serve(t *testing.T, token string) *httptest.Server {
+	t.Helper()
+	store, err := core.Open(t.Context(), filepath.Join(t.TempDir(), "agenda.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(Handler(store, token, "test", slog.New(slog.DiscardHandler)))
+	t.Cleanup(func() { srv.Close(); store.Close() })
+	return srv
+}
+
+type client struct {
+	t *testing.T
+	*mcp.ClientSession
+}
+
+func connect(t *testing.T, url string) client {
+	t.Helper()
+	c := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil)
+	session, err := c.Connect(context.Background(), &mcp.StreamableClientTransport{Endpoint: url, DisableStandaloneSSE: true}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { session.Close() })
+	return client{t, session}
+}
+
+type object = map[string]any
+
+// call runs a tool and returns its decoded answer, or the text of a tool error.
+func (c client) call(tool string, args object) (object, string) {
+	c.t.Helper()
+	res, err := c.CallTool(c.t.Context(), &mcp.CallToolParams{Name: tool, Arguments: args})
+	if err != nil {
+		c.t.Fatalf("%s: %v", tool, err)
+	}
+	text := res.Content[0].(*mcp.TextContent).Text
+	if res.IsError {
+		return nil, text
+	}
+	var out object
+	if err := json.Unmarshal([]byte(text), &out); err != nil {
+		c.t.Fatalf("%s answered %q: %v", tool, text, err)
+	}
+	return out, ""
+}
+
+func (c client) ok(tool string, args object) object {
+	c.t.Helper()
+	out, failure := c.call(tool, args)
+	if failure != "" {
+		c.t.Fatalf("%s: %s", tool, failure)
+	}
+	return out
+}
+
+func (c client) refused(tool string, args object, want string) {
+	c.t.Helper()
+	if _, failure := c.call(tool, args); !strings.Contains(failure, want) {
+		c.t.Errorf("%s was refused with %q, want %q", tool, failure, want)
+	}
+}
+
+func ids(list any) (out []any) {
+	for _, item := range list.([]any) {
+		out = append(out, item.(object)["id"])
+	}
+	return out
+}
+
+func TestStoryOverHTTP(t *testing.T) {
+	srv := serve(t, "")
+	planner := connect(t, srv.URL+"/mcp?agent=planner")
+	worker := connect(t, srv.URL+"/mcp") // names itself in each call
+
+	if out := worker.ok("claim_story", object{"agent": "worker"}); out["story"] != nil || out["reason"] != "no plan is active" {
+		t.Errorf("unexpected answer with no work: %v", out)
+	}
+	plan := planner.ok("create_plan", object{
+		"title": "Read a book", "goal": "Understand it", "kind": "reading", "context": "evenings only", "activate": true,
+		"waves": []object{{"title": "Start", "stories": []object{{
+			"title": "Chapter 1", "goal": "Know the premise", "details": "Read pages 1 to 20",
+			"acceptance_criteria": []string{"Notes exist"}, "post_success_checks": []string{"Can explain it a day later"},
+			"tasks": []object{{"title": "Read"}},
+		}}}},
+	})
+	if plan["progress"] != "0 of 1 stories finished" {
+		t.Errorf("unexpected plan %v", plan)
+	}
+
+	in := worker.ok("check_inbox", object{"agent": "worker"})["messages"]
+	worker.ok("ack_messages", object{"agent": "worker", "message_ids": ids(in)})
+
+	brief := worker.ok("claim_story", object{"agent": "worker"})
+	st := brief["story"].(object)
+	if brief["plan_context"] != "evenings only" || st["details"] != "Read pages 1 to 20" {
+		t.Errorf("the brief is not self-contained: %v", brief)
+	}
+	id := st["id"]
+	worker.refused("complete_story", object{"agent": "worker", "story_id": id, "summary": "x"}, "acceptance criterion")
+	worker.refused("claim_story", object{"agent": "other", "story_id": id}, "in_progress by worker")
+
+	worker.ok("add_note", object{"agent": "worker", "story_id": id, "text": "dense"})
+	worker.ok("update_tasks", object{"agent": "worker", "story_id": id, "updates": []object{{"id": ids(st["tasks"])[0], "status": "done"}}})
+	pass := func(list any) object {
+		return object{"agent": "worker", "story_id": id, "results": []object{{"id": ids(list)[0], "passed": true, "evidence": "notes.md"}}}
+	}
+	worker.ok("record_checks", pass(st["acceptance_criteria"]))
+	if out := worker.ok("complete_story", object{"agent": "worker", "story_id": id, "summary": "read it"}); out["status"] != "verifying" {
+		t.Errorf("unexpected status %v", out)
+	}
+	if out := worker.ok("record_checks", pass(st["post_success_checks"])); out["status"] != "done" || out["plan_status"] != "done" {
+		t.Errorf("unexpected status %v", out)
+	}
+}
+
+func TestMessagesOverHTTP(t *testing.T) {
+	srv := serve(t, "")
+	ann, bob := connect(t, srv.URL+"/mcp?agent=ann"), connect(t, srv.URL+"/mcp?agent=bob")
+	if out := ann.ok("send_message", object{"to": "bbo", "subject": "s", "body": "b"}); out["warning"] == nil {
+		t.Error("no warning about an unknown recipient")
+	}
+	go ann.CallTool(context.Background(), &mcp.CallToolParams{Name: "send_message", Arguments: object{"to": "bob", "subject": "hi", "body": "b"}})
+	list := bob.ok("check_inbox", object{"wait_seconds": 20})["messages"]
+	if len(ids(list)) != 1 {
+		t.Fatalf("unexpected inbox %v", list)
+	}
+	bob.ok("ack_messages", object{"message_ids": ids(list), "note": "seen"})
+	last := ann.ok("list_messages", object{"limit": 1})["messages"].([]any)[0].(object)
+	if last["ack_note"] != "seen" {
+		t.Errorf("the sender cannot see the ack: %v", last)
+	}
+}
+
+func TestIdentityIsRequired(t *testing.T) {
+	srv := serve(t, "")
+	connect(t, srv.URL+"/mcp").refused("list_plans", nil, "say who you are")
+	connect(t, srv.URL+"/mcp?agent=user").refused("list_plans", nil, "reserved")
+}
+
+func TestHTTPGuards(t *testing.T) {
+	srv := serve(t, "secret")
+	status := func(path string, header ...string) int {
+		req, _ := http.NewRequest("POST", srv.URL+path, strings.NewReader("{}"))
+		if path == "/healthz" {
+			req.Method = "GET"
+		}
+		for i := 0; i < len(header); i += 2 {
+			req.Header.Set(header[i], header[i+1])
+		}
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		return res.StatusCode
+	}
+	if got := status("/healthz"); got != 200 {
+		t.Errorf("healthz: %d", got)
+	}
+	if got := status("/mcp"); got != 401 {
+		t.Errorf("no token: %d", got)
+	}
+	if got := status("/mcp", "Authorization", "Bearer secret"); got == 401 || got == 403 {
+		t.Errorf("right token: %d", got)
+	}
+	if got := status("/mcp", "Authorization", "Bearer secret", "Origin", "https://evil.example"); got != 403 {
+		t.Errorf("cross-origin: %d", got)
+	}
+}
