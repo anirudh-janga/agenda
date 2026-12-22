@@ -1,6 +1,6 @@
 ---
 name: agenda-routines
-description: Set up recurring work or reminders in agenda on a cron schedule, or carry out a routine that arrived in the inbox. Use for daily reviews, weekly check-ins, habit reminders, or anything that should happen again and again at set times.
+description: Set up recurring work or reminders in agenda on a cron schedule, or carry out a routine that arrived in the inbox. Use for dependency updates, backup checks, log and error reviews, plan reviews, or other software work that should happen again and again at set times.
 ---
 
 # Routines

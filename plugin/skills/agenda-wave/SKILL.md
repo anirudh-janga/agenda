@@ -21,7 +21,7 @@ Look before anyone starts. The plan was written before the last wave taught you 
 - Same stage and independent of the others: `add_stories` to that wave.
 - Depends on results from the last wave: `add_waves`.
 
-Adding work to a finished plan makes it active again, which suits ongoing goals such as a reading list. Write stories the way agenda-plan describes. A worker sees only the story, the plan's context and the notes.
+Adding work to a finished plan makes it active again, which suits ongoing work such as dependency upgrades. Write stories the way agenda-plan describes. A worker sees only the story, the plan's context and the notes.
 
 Adding a story to an earlier wave locks the later ones again until it is done.
 

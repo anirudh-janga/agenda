@@ -8,8 +8,8 @@ and post-success checks that try it in the real world rather than in a unit test
 
 One binary, one TOML file and one SQLite database on your machine. Agents plan
 and carry out work through MCP tools; you watch and steer from a terminal UI.
-It must suit software projects, learning, reading and general life goals that
-run for months.
+It is strictly for software projects: planning, implementation and operations,
+over months.
 
 ## Shape
 
@@ -182,7 +182,7 @@ they are doing.
 ### 6.1 Start an agent on a story
 **Goal:** one command opens a window with the agent of your choice, already holding
 the story.
-- Accept: Claude, Antigravity and Codex are built in; a config entry adds or replaces one
+- Accept: Claude, Antigravity, OpenCode and Codex are built in; a config entry adds or replaces one
 - Accept: one Rex session per plan, one window per story, without stealing the focus
 - Accept: agents keep their own permission prompts; agenda never turns them off
 - Accept: a failed start frees the story; a closed window is noticed and reported

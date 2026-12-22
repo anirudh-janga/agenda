@@ -1,8 +1,8 @@
 # agenda
 
-A planner for work that takes days or months, done by agents and watched by you.
+A planner for software projects that take days or months, done by agents and watched by you.
 
-Agents plan and carry out work through [MCP](https://modelcontextprotocol.io) tools. You follow along and steer from a terminal UI. Everything lives in one SQLite file on your machine. Use it for software projects, learning, reading, or anything else with a goal.
+Agents plan and carry out work through [MCP](https://modelcontextprotocol.io) tools. You follow along and steer from a terminal UI. Everything lives in one SQLite file on your machine. It covers planning, implementation and operations.
 
 ![The plan tree](docs/screenshots/plans.png)
 
@@ -53,11 +53,18 @@ codex plugin marketplace add anirudh-janga/agenda
 codex plugin add agenda@agenda
 ```
 
+**OpenCode**: add the server, and copy the skills to a folder that it reads.
+
+```sh
+opencode mcp add agenda --url http://127.0.0.1:7777/mcp
+mkdir -p ~/.agents/skills && cp -R plugin/skills/* ~/.agents/skills/
+```
+
 **Any other MCP client**: add `http://127.0.0.1:7777/mcp` as a Streamable HTTP server. The skills are also offered as MCP prompts. If your client reads skill folders, you can copy `plugin/skills/*` there.
 
 Then ask for what you want:
 
-> Use agenda to plan reading *Designing Data-Intensive Applications*, 30 minutes on weekday evenings.
+> Use agenda to plan moving our jobs from cron to a queue, without downtime.
 
 > Work on agenda as builder-1 and keep going.
 
@@ -74,7 +81,7 @@ In [Rex](https://www.superlogical.com/rex), agenda can open a window for each st
 ```sh
 agenda agents                            # what can be started
 agenda start 12                          # story 12 with the default agent
-agenda start 13 14 15 -with claude,antigravity,codex   # one each
+agenda start 13 14 15 -with claude,antigravity,opencode   # one each
 ```
 
 Or press `s` in the UI, on a story, a wave or a plan:

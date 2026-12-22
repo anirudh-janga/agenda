@@ -100,11 +100,11 @@ func TestStoryOverHTTP(t *testing.T) {
 		t.Errorf("unexpected answer with no work: %v", out)
 	}
 	plan := planner.ok("create_plan", object{
-		"title": "Read a book", "goal": "Understand it", "kind": "reading", "context": "evenings only", "activate": true,
+		"title": "Move to Postgres", "goal": "One database to run", "kind": "migration", "context": "no downtime", "activate": true,
 		"waves": []object{{"title": "Start", "stories": []object{{
-			"title": "Chapter 1", "goal": "Know the premise", "details": "Read pages 1 to 20",
-			"acceptance_criteria": []string{"Notes exist"}, "post_success_checks": []string{"Can explain it a day later"},
-			"tasks": []object{{"title": "Read"}},
+			"title": "Copy the tables", "goal": "Every row is in Postgres", "details": "Run scripts/copy.sh against staging first",
+			"acceptance_criteria": []string{"Row counts match"}, "post_success_checks": []string{"Staging runs on it for a day"},
+			"tasks": []object{{"title": "Copy"}},
 		}}}},
 	})
 	if plan["progress"] != "0 of 1 stories finished" {
@@ -116,7 +116,7 @@ func TestStoryOverHTTP(t *testing.T) {
 
 	brief := worker.ok("claim_story", object{"agent": "worker"})
 	st := brief["story"].(object)
-	if brief["plan_context"] != "evenings only" || st["details"] != "Read pages 1 to 20" {
+	if brief["plan_context"] != "evenings only" || st["details"] != "Run scripts/copy.sh against staging first" {
 		t.Errorf("the brief is not self-contained: %v", brief)
 	}
 	id := st["id"]

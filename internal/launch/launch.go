@@ -30,6 +30,7 @@ var builtin = map[string][]string{
 	"claude":      {"claude", promptArg},
 	"antigravity": {"agy", "-i", promptArg},
 	"codex":       {"codex", promptArg},
+	"opencode":    {"opencode", "--prompt", promptArg},
 }
 
 // Launcher opens and tends windows.

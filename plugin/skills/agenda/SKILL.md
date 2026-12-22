@@ -1,11 +1,11 @@
 ---
 name: agenda
-description: Work with agenda, the long-running planner reached through the agenda MCP server. Use when asked to work on agenda, pick up the next piece of work, act as a standing worker, or see where plans stand. Leads to the skills for plans, waves, stories, tasks, messages and routines.
+description: Work with agenda, the long-running planner for software projects, reached through the agenda MCP server. Use when asked to work on agenda, pick up the next piece of work, act as a standing worker, or see where plans stand. Leads to the skills for plans, waves, stories, tasks, messages and routines.
 ---
 
 # Working with agenda
 
-agenda keeps plans that take days or months. Agents do the work through MCP tools and a person watches in a terminal.
+agenda keeps plans for software work that takes days or months: planning, implementation and operations. It is not for personal tasks. Agents do the work through MCP tools and a person watches in a terminal.
 
 - A **plan** has a goal and ordered **waves**.
 - A **wave** is a set of **stories** that can be done in parallel. The next wave opens when every story in it is done or cancelled.

@@ -60,7 +60,7 @@ func TestPlanRoundTripAcrossHandles(t *testing.T) {
 	created := must[*Plan](t)(open(t, path).CreatePlan(t.Context(), "planner", twoWaves()))
 	p := must[*Plan](t)(open(t, path).Plan(t.Context(), created.ID))
 
-	if p.Kind != "general" || p.Context != "shared" || p.Status != PlanActive || p.CreatedBy != "planner" || p.CreatedAt.IsZero() {
+	if p.Kind != "software" || p.Context != "shared" || p.Status != PlanActive || p.CreatedBy != "planner" || p.CreatedAt.IsZero() {
 		t.Errorf("unexpected plan: %+v", p)
 	}
 	if len(p.Waves) != 2 || len(p.Waves[0].Stories) != 2 || p.Waves[1].Stories[0].Title != "c" {
