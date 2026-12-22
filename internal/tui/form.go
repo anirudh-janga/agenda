@@ -1,0 +1,111 @@
+package tui
+
+import (
+	"strings"
+
+	"charm.land/bubbles/v2/textarea"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
+)
+
+// form is a small dialog: some one-line fields, then a longer text.
+type form struct {
+	title  string
+	hint   string
+	labels []string
+	fields []textinput.Model
+	body   textarea.Model
+	focus  int // index into fields, or len(fields) for the body
+	submit func(fields []string, body string) tea.Cmd
+	// sending is set while a submission is under way. The form stays open
+	// until it succeeds, so a refusal never loses what was typed.
+	sending bool
+}
+
+func newForm(title, hint string, submit func([]string, string) tea.Cmd) *form {
+	f := &form{title: title, hint: hint, body: textarea.New(), submit: submit}
+	f.body.ShowLineNumbers = false
+	f.body.Prompt = ""
+	styles := f.body.Styles()
+	styles.Focused.CursorLine = plain // its default assumes a dark background
+	f.body.SetStyles(styles)
+	return f
+}
+
+func (f *form) field(label, value string) *form {
+	in := textinput.New()
+	in.Prompt = ""
+	in.SetValue(value)
+	f.labels, f.fields = append(f.labels, label), append(f.fields, in)
+	return f
+}
+
+// open focuses the first empty field, or the body.
+func (f *form) open() (*form, tea.Cmd) {
+	f.focus = len(f.fields)
+	for i := len(f.fields) - 1; i >= 0; i-- {
+		if f.fields[i].Value() == "" {
+			f.focus = i
+		}
+	}
+	return f, f.refocus()
+}
+
+func (f *form) refocus() tea.Cmd {
+	f.body.Blur()
+	for i := range f.fields {
+		f.fields[i].Blur()
+	}
+	if f.focus == len(f.fields) {
+		return f.body.Focus()
+	}
+	return f.fields[f.focus].Focus()
+}
+
+// update handles a message and reports whether the user cancelled.
+func (f *form) update(msg tea.Msg) (cancelled bool, cmd tea.Cmd) {
+	if k, ok := msg.(tea.KeyPressMsg); ok {
+		n := len(f.fields) + 1
+		switch key := k.String(); {
+		case key == "esc":
+			return true, nil
+		case f.sending:
+			return false, nil
+		case key == "ctrl+s":
+			f.sending = true
+			var values []string
+			for _, in := range f.fields {
+				values = append(values, in.Value())
+			}
+			return false, f.submit(values, f.body.Value())
+		case key == "tab", key == "enter" && f.focus < len(f.fields):
+			f.focus = (f.focus + 1) % n
+			return false, f.refocus()
+		case key == "shift+tab":
+			f.focus = (f.focus + n - 1) % n
+			return false, f.refocus()
+		}
+	}
+	if f.focus == len(f.fields) {
+		f.body, cmd = f.body.Update(msg)
+	} else {
+		f.fields[f.focus], cmd = f.fields[f.focus].Update(msg)
+	}
+	return false, cmd
+}
+
+func (f *form) render(width, height int) string {
+	var lines []string
+	if f.hint != "" {
+		lines = append(lines, dim.Render(oneLine(f.hint)), "")
+	}
+	for i, label := range f.labels {
+		f.fields[i].SetWidth(max(1, width-14))
+		lines = append(lines, heading.Render(fit(label, 9))+f.fields[i].View())
+	}
+	lines = append(lines, "")
+	f.body.SetWidth(max(1, width-4))
+	f.body.SetHeight(max(1, height-3-len(lines)))
+	lines = append(lines, strings.Split(f.body.View(), "\n")...)
+	return panel(f.title, pad(lines), width, height, true)
+}

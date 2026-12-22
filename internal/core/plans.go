@@ -284,7 +284,7 @@ func (s *Store) CreatePlan(ctx context.Context, actor string, n NewPlan) (*Plan,
 			return 0, err
 		}
 		if status == PlanActive {
-			return id, s.announceWave(tx, id)
+			return id, s.announceWave(tx, id, true)
 		}
 		return id, s.notify(tx, id, 0, fmt.Sprintf("Plan %d is ready for review", id),
 			fmt.Sprintf("%s wrote %q as a draft. Nothing can be claimed until it is activated.", actor, n.Title), User)
@@ -384,12 +384,13 @@ func (s *Store) SetPlanStatus(ctx context.Context, actor string, planID int64, s
 		if err := s.setPlanStatus(tx, planID, actor, status); err != nil || status != PlanActive {
 			return planID, err
 		}
-		return planID, s.announceWave(tx, planID)
+		return planID, s.announceWave(tx, planID, true)
 	})
 }
 
-// announceWave tells agents that a plan's current wave has stories to claim.
-func (s *Store) announceWave(tx *sql.Tx, planID int64) error {
+// announceWave tells agents that a plan's current wave has stories to claim:
+// everyone when the plan starts, and after that only those who worked on it.
+func (s *Store) announceWave(tx *sql.Tx, planID int64, everyone bool) error {
 	p, err := loadPlan(tx, planID)
 	if err != nil {
 		return err
@@ -397,6 +398,18 @@ func (s *Store) announceWave(tx *sql.Tx, planID int64) error {
 	agents, err := s.recentAgents(tx)
 	if err != nil {
 		return err
+	}
+	if !everyone {
+		involved := map[string]bool{}
+		if err := query(tx, func(r *sql.Rows) error {
+			var name string
+			err := r.Scan(&name)
+			involved[name] = true
+			return err
+		}, "SELECT DISTINCT actor FROM activity WHERE plan_id = ? AND story_id IS NOT NULL", planID); err != nil {
+			return err
+		}
+		agents = slices.DeleteFunc(agents, func(name string) bool { return !involved[name] })
 	}
 	w := p.CurrentWave()
 	closed, total := w.Progress()

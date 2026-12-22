@@ -107,7 +107,7 @@ func TestAgendaAnswers(t *testing.T) {
 
 func TestAgendaAnnouncesWhatHappens(t *testing.T) {
 	s, ctx := newStore(t), t.Context()
-	seen(t, s, "w", "x")
+	seen(t, s, "w", "x", "bystander")
 	p := must[*Plan](t)(s.CreatePlan(ctx, "planner", twoWaves()))
 	a := must[*Brief](t)(s.ClaimNext(ctx, "w", 0)).Story
 	must[*Brief](t)(s.BlockStory(ctx, "w", a.ID, "need a key"))
@@ -120,10 +120,11 @@ func TestAgendaAnnouncesWhatHappens(t *testing.T) {
 	must[*Brief](t)(s.CancelStory(ctx, User, p.Waves[1].Stories[0].ID, "no"))
 
 	for name, want := range map[string]string{
-		"w":       `Wave 1 "One" is open; Story 1 was released; Story 2 was taken over; Wave 2 "Two" is open`,
-		"x":       `Wave 1 "One" is open; Story 2 was cancelled; Wave 2 "Two" is open`,
-		"planner": "Story 1 is blocked; Plan 1 is done",
-		User:      "Story 1 is blocked; Plan 1 is done",
+		"w":         `Wave 1 "One" is open; Story 1 was released; Story 2 was taken over; Wave 2 "Two" is open`,
+		"x":         `Wave 1 "One" is open; Story 2 was cancelled; Wave 2 "Two" is open`,
+		"bystander": `Wave 1 "One" is open`,
+		"planner":   "Story 1 is blocked; Plan 1 is done",
+		User:        "Story 1 is blocked; Plan 1 is done",
 	} {
 		if got := subjects(must[[]*Message](t)(s.Inbox(ctx, name, 0))); got != want {
 			t.Errorf("%s got  %q\nwant %q", name, got, want)
