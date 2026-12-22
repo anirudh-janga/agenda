@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"image/color"
+	"log/slog"
 	"math"
 	"path/filepath"
 	"strings"
@@ -16,6 +17,7 @@ import (
 	"github.com/anirudh-janga/agenda/internal/config"
 	"github.com/anirudh-janga/agenda/internal/core"
 	"github.com/anirudh-janga/agenda/internal/launch"
+	"github.com/anirudh-janga/agenda/internal/logfile"
 )
 
 // harness drives the app the way the runtime would, minus the terminal.
@@ -31,7 +33,8 @@ func start(t *testing.T, width, height int) harness {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { store.Close() })
-	h := harness{t, newApp(t.Context(), Options{Store: store, Refresh: time.Second, Addr: "127.0.0.1:1"})}
+	h := harness{t, newApp(t.Context(), Options{Store: store, Refresh: time.Second, Addr: "127.0.0.1:1",
+		LogPath: filepath.Join(t.TempDir(), "agenda.log")})}
 	h.Update(tea.WindowSizeMsg{Width: width, Height: height})
 	h.refresh()
 	return h
@@ -501,4 +504,65 @@ func TestStatusForTheTerminal(t *testing.T) {
 	if strings.ContainsAny(oneLine(b.Story.Title), "\x1b\a\n") {
 		t.Error("control characters reach the terminal")
 	}
+}
+
+func TestLogs(t *testing.T) {
+	h := start(t, 100, 30)
+	h.press("5")
+	h.see("Nothing logged yet", h.LogPath[:20])
+	f, err := logfile.Open(h.LogPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	log := slog.New(slog.NewJSONHandler(f, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	log.Debug("tool called", "tool", "list_plans", "agent", "bob")
+	h.refresh()
+	h.see("tool called tool=list_plans agent=bob · debug")
+	h.press("f")
+	h.see("No problems")
+	log.Warn("tool refused", "agent", "bob", "error", "evil\x1b[2J\nsecond line")
+	h.refresh()
+	h.see("tool refused", "error=evil second line", "warning", "Logs 1/1")
+	h.hide("list_plans")
+	h.press("f")
+	h.see("Logs 1/2")
+	h.wellFormed()
+
+	// The top follows what is new, but not under a selection or a dialog.
+	log.Info("third")
+	h.refresh()
+	h.see("Logs 1/3")
+	h.press("j", "d")
+	h.see("Details", "second line")
+	h.wellFormed()
+	log.Info("fourth")
+	h.refresh()
+	h.see("second line")
+	h.press("esc")
+	h.see("Logs 3/4")
+}
+
+func TestSaysWhyTheServerIsOff(t *testing.T) {
+	h := start(t, 100, 30)
+	h.Problem = func() string { return "server: address already in use" }
+	h.refresh()
+	h.see("server off", "address already in use")
+	h.wellFormed()
+}
+
+func TestTabsFitNextToTheAddress(t *testing.T) {
+	h := start(t, 80, 24)
+	h.Addr = "127.0.0.1:7777"
+	h.data.server = true
+	h.see("5 Logs", "● 127.0.0.1:7777")
+	for range 12 { // a longer count needs the room
+		if _, err := h.Store.Send(t.Context(), "bob", core.NewMessage{To: core.User, Subject: "s", Body: "b"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h.refresh()
+	h.data.server = true
+	h.see("Messages (12)", "5 Logs")
+	h.wellFormed()
 }

@@ -96,8 +96,10 @@ func authorize(token string, next http.Handler) http.Handler {
 }
 
 // Serve answers requests on l until ctx is cancelled.
-func Serve(ctx context.Context, l net.Listener, h http.Handler) error {
-	srv := &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second}
+func Serve(ctx context.Context, l net.Listener, h http.Handler, log *slog.Logger) error {
+	// Without ErrorLog, net/http would write to the terminal, over the UI.
+	srv := &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second,
+		ErrorLog: slog.NewLogLogger(log.Handler(), slog.LevelError)}
 	stopped := make(chan struct{})
 	go func() {
 		defer close(stopped)

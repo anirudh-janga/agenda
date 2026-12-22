@@ -175,7 +175,7 @@ func (agents) name() string  { return "Agents" }
 func (agents) hints() string { return "c write to this agent" }
 
 func (agents) empty(a *app) string {
-	return "No agent has connected yet.\n\nStart the server with \"agenda serve\" and connect one to http://" + a.Addr + "/mcp"
+	return "No agent has connected yet.\n\nConnect one to http://" + a.Addr + "/mcp"
 }
 
 func (agents) rows(a *app) []row {

@@ -58,7 +58,7 @@ func (p *plans) empty(a *app) string {
 	if len(a.data.plans) > 0 {
 		return fmt.Sprintf("No %s plans. Press f to see others.", planFilters[p.filter].name)
 	}
-	return "No plans yet.\n\nPlans are written by agents. Start the server with \"agenda serve\", connect an agent to http://" +
+	return "No plans yet.\n\nPlans are written by agents. Connect an agent to http://" +
 		a.Addr + "/mcp and ask it to plan something. It will appear here."
 }
 

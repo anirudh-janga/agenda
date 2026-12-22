@@ -39,4 +39,4 @@ When asked to keep working, repeat this:
 
 Stop when the person says so. If you were asked to finish one plan, stop when it is done.
 
-If the tools are missing or do not answer, the server is probably not running. Ask the person to run `agenda serve`. Do not keep the work somewhere else instead.
+If the tools are missing or do not answer, the server is probably not running. Ask the person to open `agenda`, or to run `agenda serve` to go without the UI. Do not keep the work somewhere else instead.

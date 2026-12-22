@@ -41,10 +41,10 @@ Then:
 
 ```sh
 agenda init     # writes ~/.config/agenda/config.toml
-agenda serve    # the MCP server and the routines; leave it running
+agenda          # opens the UI, and runs the MCP server and the routines behind it
 ```
 
-In another terminal, `agenda` opens the UI.
+Agents can connect for as long as the UI is open. To keep them going without it, run `agenda serve` instead, by hand or [at login](#run-at-login). The UI then uses that server. If several agendas are open, one of them serves, and another takes over within seconds when it closes.
 
 ## Connect an agent
 
@@ -106,11 +106,11 @@ Or press `s` in the UI, on a story, a wave or a plan:
 - Each agent keeps its own permission prompts, and needs the agenda plugin or MCP server set up.
 - `o` goes to a story's window. For it to switch the Rex app itself, turn on Remote Control in its settings.
 - The UI reports its own status to Rex, so its tab shows when a story is blocked or a message waits for you.
-- `agenda serve` notices when a window closes. If the story was not finished, you get a message.
+- agenda notices when a window closes, while its UI or `agenda serve` runs. If the story was not finished, you get a message.
 
 Antigravity can install the plugin from a clone: `agy plugin install ./plugin`. ### Usage limits
 
-While `agenda serve` runs, it watches the windows it opened for agents that ran into their provider's usage limit. The UI shows `usage limit until 15:45`, and once the limit resets, agenda sends the agent back to its story:
+While the UI or `agenda serve` runs, agenda watches the windows it opened for agents that ran into their provider's usage limit. The UI shows `usage limit until 15:45`, and once the limit resets, agenda sends the agent back to its story:
 
 | Agent | When its limit resets |
 | --- | --- |
@@ -135,11 +135,11 @@ gemini = ["gemini", "-i", "{prompt}"]
 
 | Key | Does |
 | --- | --- |
-| `1` to `4` | Plans, messages, routines, agents |
+| `1` to `5` | Plans, messages, routines, agents, logs |
 | `↑` `↓` `←` `→` or `hjkl` | Move, close and open |
 | `enter`, `E`, `C` | Open or close one, open all, close all |
 | `d` | Open the details of the selected row; `d` or `esc` closes them |
-| `f` | Show open, done, archived or all plans |
+| `f` | On plans: show open, done, archived or all. On logs: show all or only problems |
 | `s` | Start an agent on a story, or on every story that is ready in a wave or plan |
 | `o` | Go to the story's Rex window |
 | `a` `p` `u` | On plans: activate, pause, unblock a story |
@@ -150,6 +150,8 @@ gemini = ["gemini", "-i", "{prompt}"]
 | Messages | Routines |
 | --- | --- |
 | ![Messages](docs/screenshots/messages.png) | ![Routines](docs/screenshots/routines.png) |
+
+The logs show what the server does, such as every tool that an agent calls. They are kept next to the database, in `agenda.log`, whether the UI or `agenda serve` runs the server.
 
 ## Configuration
 
@@ -165,7 +167,7 @@ gemini = ["gemini", "-i", "{prompt}"]
 | `launch.agent` | `claude` | The agent to start when you name none |
 | `launch.max` | `4` | How many unfinished stories may have a window at once |
 | `launch.resume` | `true` | Send agents back to work once their usage limit resets |
-| `launch.rex` | `rex` | The Rex command; use a full path if `agenda serve` cannot find it |
+| `launch.rex` | `rex` | The Rex command; use a full path if agenda cannot find it |
 | `tui.refresh` | `1s` | How often the UI reads the database |
 | `tui.theme` | `auto` | `light` or `dark` if your terminal does not report its background |
 
@@ -177,7 +179,7 @@ The plugin connects to the default address without a token. If you change either
 agenda backup ~/backups/agenda-$(date +%F).db
 ```
 
-This is safe while the server is running. To restore, stop the server and put the copy at `database.path`, removing any `agenda.db-wal` and `agenda.db-shm` next to it.
+This is safe while the server is running. To restore, close every agenda and put the copy at `database.path`, removing any `agenda.db-wal` and `agenda.db-shm` next to it.
 
 ## Run at login
 

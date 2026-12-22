@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -11,11 +12,16 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/anirudh-janga/agenda/internal/config"
+	"github.com/anirudh-janga/agenda/internal/core"
+	"github.com/anirudh-janga/agenda/internal/logfile"
 )
 
 // TestBinary uses agenda the way a person and an agent would: the built
@@ -52,7 +58,7 @@ func TestBinary(t *testing.T) {
 	if _, err := agenda("backup", copied); err == nil {
 		t.Error("backup overwrote a file")
 	}
-	for _, path := range []string{copied, filepath.Join(dir, "data", "agenda.db")} {
+	for _, path := range []string{copied, filepath.Join(dir, "data", "agenda.db"), filepath.Join(dir, "data", "agenda.log")} {
 		if info, err := os.Stat(path); err != nil {
 			t.Error(err)
 		} else if info.Mode().Perm() != 0o600 {
@@ -138,4 +144,114 @@ func call(t *testing.T, addr, tool string, args map[string]any) string {
 		t.Fatalf("%s: %+v", tool, res.Content[0])
 	}
 	return string(b)
+}
+
+// address is one that a single listener can have at a time, without a real port.
+type address struct {
+	taken atomic.Bool
+	conns chan net.Conn
+}
+
+type listener struct {
+	*address
+	closed chan struct{}
+	once   atomic.Bool
+}
+
+func (a *address) listen() (net.Listener, error) {
+	if !a.taken.CompareAndSwap(false, true) {
+		return nil, errors.New("address already in use")
+	}
+	return &listener{address: a, closed: make(chan struct{})}, nil
+}
+
+func (l *listener) Accept() (net.Conn, error) {
+	select {
+	case c := <-l.conns:
+		return c, nil
+	case <-l.closed:
+		return nil, net.ErrClosed
+	}
+}
+
+func (l *listener) Close() error {
+	if l.once.CompareAndSwap(false, true) {
+		close(l.closed)
+		l.taken.Store(false)
+	}
+	return nil
+}
+
+func (l *listener) Addr() net.Addr { return &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 7777} }
+
+func (a *address) dial(ctx context.Context, _, _ string) (net.Conn, error) {
+	server, client := net.Pipe()
+	select {
+	case a.conns <- server:
+		return client, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+// TestUIServesAndTakesOver runs the servers of two UIs on one address.
+func TestUIServesAndTakesOver(t *testing.T) {
+	c, err := config.Load(filepath.Join(t.TempDir(), "config.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Database.Path = filepath.Join(t.TempDir(), "agenda.db")
+	store, err := core.Open(t.Context(), c.Database.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	addr := &address{conns: make(chan net.Conn)}
+	web := &http.Client{Transport: &http.Transport{DialContext: addr.dial, DisableKeepAlives: true}, Timeout: 5 * time.Second}
+
+	run := func() (e *embedded, stop func()) {
+		e = &embedded{listen: addr.listen, retry: 10 * time.Millisecond,
+			serve: func(ctx context.Context, l net.Listener) error { return serveOn(ctx, c, store, l) }}
+		ctx, cancel := context.WithCancel(t.Context())
+		done := make(chan struct{})
+		go func() { defer close(done); e.run(ctx) }()
+		return e, func() { cancel(); <-done }
+	}
+	// use calls a tool the way an agent would, and expects it in the log.
+	use := func(agent string) {
+		t.Helper()
+		client := mcp.NewClient(&mcp.Implementation{Name: "e2e", Version: "1"}, nil)
+		session, err := client.Connect(t.Context(), &mcp.StreamableClientTransport{
+			Endpoint: "http://127.0.0.1:7777/mcp?agent=" + agent, DisableStandaloneSSE: true, HTTPClient: web}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer session.Close()
+		if res, err := session.CallTool(t.Context(), &mcp.CallToolParams{Name: "list_plans", Arguments: map[string]any{}}); err != nil || res.IsError {
+			t.Fatal(res, err)
+		}
+		entries, err := logfile.Read(logfile.Path(c.Database.Path), 1)
+		if err != nil || len(entries) != 1 || entries[0].Message != "tool called" || entries[0].Attrs[1].Value != agent {
+			t.Errorf("the call is not the latest in the log: %+v, %v", entries, err)
+		}
+	}
+
+	_, stopFirst := run()
+	use("one")
+	second, stopSecond := run()
+	defer stopSecond()
+	for range 100 {
+		if second.problem() != "" {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if !strings.Contains(second.problem(), "already in use") {
+		t.Errorf("the second does not say why it waits: %q", second.problem())
+	}
+	stopFirst()
+	use("two")
+	if p := second.problem(); p != "" {
+		t.Errorf("the problem is still there after taking over: %s", p)
+	}
 }
