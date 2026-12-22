@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"embed"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -44,9 +45,10 @@ Usage:
 With no command, agenda opens the terminal UI.
 
 Commands:
-  serve     Run the MCP server that agents connect to, and the routines
-  init      Write a config file with the defaults
-  version   Print the version
+  serve         Run the MCP server that agents connect to, and the routines
+  backup FILE   Copy the database to a new file, even while the server runs
+  init          Write a config file with the defaults
+  version       Print the version
 
 The config file is $AGENDA_CONFIG, or ~/.config/agenda/config.toml.
 `
@@ -81,6 +83,8 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	switch cmd := flags.Arg(0); cmd {
 	case "serve":
 		return serve(ctx, *configPath)
+	case "backup":
+		return backup(ctx, *configPath, flags.Arg(1), out)
 	case "init":
 		return initConfig(*configPath, out)
 	case "version":
@@ -162,6 +166,22 @@ func serve(ctx context.Context, configPath string) error {
 		log.Warn("routines are off: scheduler.enabled is false")
 	}
 	return mcpserver.Serve(ctx, l, handler)
+}
+
+func backup(ctx context.Context, configPath, path string, out io.Writer) error {
+	if path == "" {
+		return errors.New("say where to write it: agenda backup FILE")
+	}
+	_, store, err := open(ctx, configPath)
+	if err != nil {
+		return err
+	}
+	defer store.Close()
+	if err := store.Backup(ctx, path); err != nil {
+		return err
+	}
+	fmt.Fprintln(out, "Wrote", path)
+	return nil
 }
 
 func version() string {

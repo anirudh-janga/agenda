@@ -44,6 +44,13 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, err
 	}
+	// Plans can be personal, so only the owner may read the file. SQLite gives
+	// its companion files the same mode.
+	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	f.Close()
 	// Write transactions take the lock up front, so everything a transaction
 	// reads is still true when it writes. Read-only ones stay deferred.
 	dsn := url.URL{Scheme: "file", Path: path, RawQuery: url.Values{
@@ -66,6 +73,21 @@ func Open(ctx context.Context, path string) (*Store, error) {
 }
 
 func (s *Store) Close() error { return s.db.Close() }
+
+// Backup writes a complete, consistent copy to a new file. It is safe while
+// other processes are using the database.
+func (s *Store) Backup(ctx context.Context, path string) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err // most often because the file exists, which is never overwritten
+	}
+	f.Close()
+	if _, err := s.db.ExecContext(ctx, "VACUUM INTO ?", path); err != nil {
+		os.Remove(path)
+		return err
+	}
+	return nil
+}
 
 // migrate applies the numbered files that the database has not seen yet. It
 // runs in one write transaction, so two processes starting together are safe.
