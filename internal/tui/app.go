@@ -14,10 +14,12 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/anirudh-janga/agenda/internal/core"
+	"github.com/anirudh-janga/agenda/internal/launch"
 )
 
 // Options configures the interface.
 type Options struct {
+	Launch  *launch.Launcher // starts agents; nil when that is not possible
 	Store   *core.Store
 	Refresh time.Duration
 	// Addr is where the MCP server should be listening.
@@ -28,7 +30,12 @@ type Options struct {
 
 // Run shows the interface until the user quits.
 func Run(ctx context.Context, o Options) error {
-	_, err := tea.NewProgram(newApp(ctx, o), tea.WithContext(ctx)).Run()
+	a := newApp(ctx, o)
+	a.report = inRex()
+	_, err := tea.NewProgram(a, tea.WithContext(ctx)).Run()
+	if a.report {
+		fmt.Print(clearStatus)
+	}
 	return err
 }
 
@@ -129,6 +136,8 @@ type app struct {
 	data    data
 	loaded  bool
 	err     error
+	report  bool   // tell the terminal how things are
+	told    string // the last status reported
 }
 
 // data is one consistent-enough picture of the database.
@@ -137,6 +146,7 @@ type data struct {
 	messages []*core.Message
 	routines []*core.Routine
 	agents   []*core.Agent
+	windows  []*core.Window
 	activity []*core.Activity
 	// about is the row that activity belongs to.
 	about  string
@@ -211,6 +221,9 @@ func (a *app) load() tea.Cmd {
 		if m.agents, m.err = store.Agents(ctx); m.err != nil {
 			return m
 		}
+		if m.windows, m.err = store.Windows(ctx); m.err != nil {
+			return m
+		}
 		switch kind, id := parseKey(about); kind {
 		case planKey:
 			m.activity, m.err = store.PlanActivity(ctx, id, 30)
@@ -261,6 +274,9 @@ func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		a.err, a.now = msg.err, msg.at
 		if msg.err == nil {
 			a.data, a.loaded = msg.data, true
+			if status := a.status(); a.report && status != a.told {
+				a.told, cmd = status, tea.Raw(status)
+			}
 		}
 	case doneMsg:
 		a.notice, a.failed = msg.notice, msg.err != nil
@@ -569,6 +585,8 @@ const helpText = `
  Acting
    a  p              activate or pause the selected plan
    u                 unblock the selected story
+   s                 start an agent on a story, or on all that are ready
+   o                 go to the window of a story
    c  r  a           on messages: compose, reply, ack
    p  x              on routines: pause or resume, run now
 
