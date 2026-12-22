@@ -458,6 +458,18 @@ func TestStartingAgentsFromTheTree(t *testing.T) {
 	h.press("o")
 	h.see("Went to the window of one-1")
 
+	open, err := h.Store.Windows(t.Context())
+	if err != nil || len(open) != 1 {
+		t.Fatal(open, err)
+	}
+	until := time.Now().Add(time.Hour)
+	if err := h.Store.WindowLimited(t.Context(), open[0], until); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
+	h.see("one-1 · usage limit until " + until.Format("15:04"))
+	h.wellFormed()
+
 	// The rest of the wave: the folder is remembered, and the limit holds.
 	h.press("k", "s")
 	h.see("Opens 2 windows", dir)

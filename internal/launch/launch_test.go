@@ -41,9 +41,16 @@ func setup(t *testing.T, stories ...string) fixture {
 		t.Fatal(err)
 	}
 	// "true" stands in for the agents: it is installed, and never really run.
-	l := New(store, config.Launch{Agent: "claude", Max: 2, Rex: rex, Agents: map[string][]string{
+	l := New(store, config.Launch{Agent: "claude", Max: 2, Rex: rex, Resume: true, Agents: map[string][]string{
 		"claude": {"true", "{prompt}"}, "codex": {"true", "--flag", "{prompt}"}, "missing": {"no-such-program", "{prompt}"}}})
 	return fixture{l, t, store, plan, dir}
+}
+
+func (f fixture) show(screen string) {
+	f.t.Helper()
+	if err := os.WriteFile(filepath.Join(f.dir, "screen"), []byte(screen), 0o600); err != nil {
+		f.t.Fatal(err)
+	}
 }
 
 func (f fixture) story(i int) *core.Story {

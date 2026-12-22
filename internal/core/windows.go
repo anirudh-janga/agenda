@@ -23,6 +23,10 @@ type Window struct {
 	Label    string    `json:"-"`
 	OpenedAt time.Time `json:"opened_at"`
 	ClosedAt time.Time `json:"closed_at,omitzero"`
+	// LimitedUntil is set while the agent is stopped by its usage limit, and
+	// ResumedAt when agenda last sent it back to work.
+	LimitedUntil time.Time `json:"limited_until,omitzero"`
+	ResumedAt    time.Time `json:"-"`
 }
 
 // ReserveWindow claims a story for an agent that is about to be started, so
@@ -121,6 +125,42 @@ func (s *Store) WindowClosed(ctx context.Context, w *Window) error {
 	})
 }
 
+// WindowLimited records that a window's agent ran into its usage limit.
+func (s *Store) WindowLimited(ctx context.Context, w *Window, until time.Time) error {
+	_, err := s.changeLimit(ctx, w, "UPDATE windows SET limited_until = ?1 WHERE id = ?2 AND limited_until IS NULL", until,
+		"agent_limited", fmt.Sprintf("%s ran into its usage limit, until %s", w.Agent, until.Format("Jan 2 15:04")))
+	return err
+}
+
+// WindowRecovered records that an agent got past its limit without agenda.
+func (s *Store) WindowRecovered(ctx context.Context, w *Window) error {
+	_, err := s.changeLimit(ctx, w, "UPDATE windows SET limited_until = NULL WHERE id = ?2 AND limited_until IS NOT NULL", time.Time{},
+		"agent_recovered", w.Agent+" is past its usage limit")
+	return err
+}
+
+// WindowResumed reports whether the caller is the one to send the agent back to
+// work, so that two processes never both do it.
+func (s *Store) WindowResumed(ctx context.Context, w *Window, now time.Time) (mine bool, err error) {
+	return s.changeLimit(ctx, w, "UPDATE windows SET limited_until = NULL, resumed_at = ?1 WHERE id = ?2 AND limited_until IS NOT NULL", now,
+		"agent_resumed", "Sent "+w.Agent+" back to work after its usage limit")
+}
+
+func (s *Store) changeLimit(ctx context.Context, w *Window, update string, at time.Time, kind, text string) (changed bool, err error) {
+	err = s.write(ctx, func(tx *sql.Tx) error {
+		res, err := tx.Exec(update, at.UnixMilli(), w.ID)
+		if err != nil {
+			return err
+		}
+		n, err := res.RowsAffected()
+		if changed = n > 0; err != nil || !changed {
+			return err
+		}
+		return s.log(tx, w.PlanID, w.StoryID, System, kind, text)
+	})
+	return changed, err
+}
+
 // LabelWindow records a new label and reports whether it changed, so that only
 // one process passes it on to the terminal.
 func (s *Store) LabelWindow(ctx context.Context, id int64, label string) (changed bool, err error) {
@@ -151,8 +191,8 @@ func loadWindows(tx *sql.Tx, where string) ([]*Window, error) {
 		w := &Window{}
 		list = append(list, w)
 		return r.Scan(&w.ID, &w.PlanID, &w.StoryID, &w.Agent, &w.Program, &w.Session, &w.Tab, &w.Block, &w.Label,
-			millis{&w.OpenedAt}, millis{&w.ClosedAt})
-	}, `SELECT id, plan_id, story_id, agent, program, session, tab, block, label, opened_at, closed_at
+			millis{&w.OpenedAt}, millis{&w.ClosedAt}, millis{&w.LimitedUntil}, millis{&w.ResumedAt})
+	}, `SELECT id, plan_id, story_id, agent, program, session, tab, block, label, opened_at, closed_at, limited_until, resumed_at
 		FROM windows WHERE `+where+" ORDER BY id")
 	return list, err
 }

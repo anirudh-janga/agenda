@@ -49,6 +49,8 @@ type Launch struct {
 	Agent string `toml:"agent"`
 	Max   int    `toml:"max"`
 	Rex   string `toml:"rex"`
+	// Resume sends agents back to work once their usage limit resets.
+	Resume bool `toml:"resume"`
 	// Agents adds to or replaces the built-in commands.
 	Agents map[string][]string `toml:"agents"`
 }
@@ -98,6 +100,9 @@ agent = "claude"
 max = 4
 # The Rex command. Give the full path if "agenda serve" cannot find it.
 rex = "rex"
+# When an agent has run into its usage limit, tell it to go on once the limit
+# resets. When false, agenda only shows the limit.
+resume = true
 
 # Add an agent, or replace the command of a built-in one. "{prompt}" is where
 # the instructions go.
@@ -112,7 +117,7 @@ func defaults() Config {
 		Server:    Server{Addr: "127.0.0.1:7777"},
 		Scheduler: Scheduler{Enabled: true, Timezone: "Local"},
 		TUI:       TUI{Refresh: Duration(time.Second), Theme: "auto"},
-		Launch:    Launch{Agent: "claude", Max: 4, Rex: "rex"},
+		Launch:    Launch{Agent: "claude", Max: 4, Rex: "rex", Resume: true},
 	}
 }
 

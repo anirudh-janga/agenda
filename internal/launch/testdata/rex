@@ -3,6 +3,7 @@
 # output and exit statuses, and keeps its state in $FAKE_REX:
 #   blocks  one "session window block" line per open block
 #   calls   every command line, one per line
+#   screen  what every terminal shows
 #   down    exists while the server cannot be reached
 #   stopped exists until a command may start the server
 set -eu
@@ -38,7 +39,8 @@ run)
 	echo "{\"block_ids\": [\"block:$n\"], \"window_id\": \"window:$n\"}" ;;
 "window ls") [ ! -e broken ] || { echo "Error: broken" >&2; exit 1; }; grep "^$session " blocks | cut -d' ' -f2 ;;
 "block ls") { [ -z "$session" ] && cat blocks || grep "^$session " blocks; } | cut -d' ' -f3 ;;
-"window rename"|"window focus"|do) ;;
+"window rename"|"window focus"|do|send|send-key) ;;
+capture) cat screen 2>/dev/null || true ;;
 kill) grep -v "^$1 " blocks > left || true; mv left blocks ;;
 *) echo "Error: unknown command" >&2; exit 2 ;;
 esac

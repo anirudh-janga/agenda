@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -24,10 +25,27 @@ func (a *app) window(storyID int64) *core.Window {
 }
 
 func (a *app) windowFact(st *core.Story) string {
-	if a.window(st.ID) == nil {
+	w := a.window(st.ID)
+	switch {
+	case w == nil:
 		return ""
+	case !w.LimitedUntil.IsZero():
+		return limitedFact(a, w.LimitedUntil)
 	}
 	return "window open"
+}
+
+// limitedFact says when an agent that hit its usage limit goes on.
+func limitedFact(a *app, until time.Time) string {
+	until = until.Local()
+	if !until.After(a.now) {
+		return yellow.Render("usage limit over")
+	}
+	at := until.Format("15:04")
+	if until.Sub(a.now) > 18*time.Hour {
+		at = until.Format("Mon 15:04")
+	}
+	return yellow.Render("usage limit until " + at)
 }
 
 // startForm asks how to start agents on the selected story, or on every story
