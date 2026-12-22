@@ -13,10 +13,12 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
-	_ "modernc.org/sqlite"
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
 //go:embed migrations/*.sql
@@ -27,6 +29,9 @@ const (
 	System = "agenda" // agenda itself
 	User   = "user"   // the person at the keyboard
 )
+
+// busyTimeout is how long to wait for another process to release the database.
+const busyTimeout = 10 * time.Second
 
 // Store is a handle on the database. It is safe for concurrent use, and several
 // processes may have the same file open.
@@ -54,7 +59,7 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	// Write transactions take the lock up front, so everything a transaction
 	// reads is still true when it writes. Read-only ones stay deferred.
 	dsn := url.URL{Scheme: "file", Path: path, RawQuery: url.Values{
-		"_busy_timeout": {"10000"},
+		"_busy_timeout": {strconv.FormatInt(busyTimeout.Milliseconds(), 10)},
 		"_journal_mode": {"WAL"},
 		"_synchronous":  {"NORMAL"},
 		"_foreign_keys": {"1"},
@@ -65,11 +70,27 @@ func Open(ctx context.Context, path string) (*Store, error) {
 		return nil, err
 	}
 	s := &Store{db: db, now: time.Now}
-	if err := s.migrate(ctx); err != nil {
+	// Turning on WAL needs the file to itself for a moment, and SQLite reports
+	// that as busy without waiting for _busy_timeout. It matters when the server
+	// and the UI are started together on a new database.
+	err = s.migrate(ctx)
+	for deadline := time.Now().Add(busyTimeout); isBusy(err) && time.Now().Before(deadline); err = s.migrate(ctx) {
+		select {
+		case <-ctx.Done():
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+	if err != nil {
 		db.Close()
 		return nil, fmt.Errorf("open %s: %w", path, err)
 	}
 	return s, nil
+}
+
+// isBusy reports whether another connection held the database.
+func isBusy(err error) bool {
+	var e *sqlite.Error
+	return errors.As(err, &e) && e.Code()&0xff == sqlite3.SQLITE_BUSY // the rest is detail
 }
 
 func (s *Store) Close() error { return s.db.Close() }
