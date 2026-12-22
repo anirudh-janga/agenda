@@ -35,6 +35,8 @@ curl -fsSL "https://github.com/anirudh-janga/agenda/releases/latest/download/age
 
 Make sure `~/.local/bin` is on your `PATH`. Or, with Go 1.27.5 or newer, run `go install github.com/anirudh-janga/agenda@latest`.
 
+From a clone, `make install` builds agenda and puts it in `~/.local/bin`. Use `make install PREFIX=/usr/local` for another place.
+
 Then:
 
 ```sh
