@@ -122,8 +122,8 @@ run for months.
 **Goal:** see any plan and open it down to a single task.
 - Accept: plan → wave → story → task, expand and collapse, with progress
 - Accept: `d` opens a dialog with goal, criteria, checks, evidence and activity
-- Accept: every row, on all screens, has its title on one line and its state
-  under it, separated by dots
+- Accept: every row, on all screens, shows its state separated by dots: next to the
+  title when it is one word, under it when there is more
 - Accept: live refresh keeps the selection and what is open
 - Accept: usable at 80×24, no broken layout on resize
 - Post-success: watch an agent's changes appear without pressing a key

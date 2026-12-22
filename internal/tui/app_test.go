@@ -200,7 +200,18 @@ func TestScrollStaysInRange(t *testing.T) {
 	}
 	h.create(newPlan("Alpha", stories...))
 	h.press("E", "G")
-	h.see("task of story 29")
+	h.see("task of story 29 · to do")
+	for range 70 { // the selected row stays in view, whatever the rows' heights
+		h.press("k")
+		l := h.lists[0]
+		if !strings.Contains(h.screen(), "▎") || !strings.Contains(h.screen(), ansi.Strip(l.rows[l.cursor].title)) {
+			t.Fatalf("row %d is out of view:\n%s", l.cursor, h.screen())
+		}
+		if r := l.rows[l.cursor]; strings.Count(h.screen(), "▎") != r.height() {
+			t.Fatalf("row %d is cut off:\n%s", l.cursor, h.screen())
+		}
+	}
+	h.press("G")
 	h.press("k", "d", "G", "G")
 	h.see("details of story 29", "100%")
 	h.press("g", "esc", "g", "d")
