@@ -25,10 +25,19 @@ Colors adapt to light and dark terminals.
 
 ## Set up
 
-You need Go 1.27.5 or newer.
+Download agenda for macOS or Linux from the [latest release](https://github.com/anirudh-janga/agenda/releases/latest):
 
 ```sh
-go install github.com/anirudh-janga/agenda@latest
+os=$(uname -s | tr A-Z a-z) arch=$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
+mkdir -p ~/.local/bin
+curl -fsSL "https://github.com/anirudh-janga/agenda/releases/latest/download/agenda_${os}_$arch.tar.gz" | tar -xz -C ~/.local/bin agenda
+```
+
+Make sure `~/.local/bin` is on your `PATH`. Or, with Go 1.27.5 or newer, run `go install github.com/anirudh-janga/agenda@latest`.
+
+Then:
+
+```sh
 agenda init     # writes ~/.config/agenda/config.toml
 agenda serve    # the MCP server and the routines; leave it running
 ```
@@ -179,7 +188,7 @@ Save as `~/.config/systemd/user/agenda.service`, then run `systemctl --user enab
 Description=agenda
 
 [Service]
-ExecStart=%h/go/bin/agenda serve
+ExecStart=%h/.local/bin/agenda serve
 Restart=on-failure
 
 [Install]
@@ -190,7 +199,7 @@ WantedBy=default.target
 
 <details><summary>macOS (launchd)</summary>
 
-Save as `~/Library/LaunchAgents/agenda.plist` with your own user name in the path, then run `launchctl load ~/Library/LaunchAgents/agenda.plist`.
+Save as `~/Library/LaunchAgents/agenda.plist` with the path to your agenda, then run `launchctl load ~/Library/LaunchAgents/agenda.plist`.
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
@@ -199,7 +208,7 @@ Save as `~/Library/LaunchAgents/agenda.plist` with your own user name in the pat
 <dict>
   <key>Label</key><string>agenda</string>
   <key>ProgramArguments</key>
-  <array><string>/Users/YOU/go/bin/agenda</string><string>serve</string></array>
+  <array><string>/Users/YOU/.local/bin/agenda</string><string>serve</string></array>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
 </dict>
@@ -213,6 +222,8 @@ Save as `~/Library/LaunchAgents/agenda.plist` with your own user name in the pat
 ```sh
 go test -race ./...
 ```
+
+To publish a release, push a version tag, such as `git tag v0.2.0 && git push origin v0.2.0`. GitHub Actions tests it, builds it for each platform and publishes the files with their checksums.
 
 `internal/core` holds the rules and all the SQL. The MCP server, the scheduler and the UI go through it. The design and the story list are in [docs/PLAN.md](docs/PLAN.md).
 

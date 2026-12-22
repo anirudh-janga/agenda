@@ -1,0 +1,27 @@
+# Publishes a release when a version tag such as v0.1.0 is pushed.
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go vet ./...
+      - run: go test -race ./...
+      - run: scripts/build-release.sh
+      - name: The binary knows its version
+        run: |
+          tar -xzf dist/agenda_linux_amd64.tar.gz -C "$RUNNER_TEMP" agenda
+          test "$("$RUNNER_TEMP/agenda" version)" = "$GITHUB_REF_NAME"
+      - run: gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
