@@ -139,6 +139,24 @@ func (p *Plan) CurrentWave() *Wave {
 	return nil
 }
 
+// Wave states, which follow from the stories.
+const (
+	WaveLocked   = "locked"
+	WaveOpen     = "open"
+	WaveFinished = "finished"
+)
+
+// State reports whether a wave of this plan is locked, open or finished.
+func (p *Plan) State(w *Wave) string {
+	if closed, total := w.Progress(); closed == total {
+		return WaveFinished
+	}
+	if w == p.CurrentWave() {
+		return WaveOpen
+	}
+	return WaveLocked
+}
+
 // NewPlan describes a plan to create. The agent that writes a plan is usually
 // not the one that carries it out, and the work may be months away, so a plan
 // has to hold everything the worker needs to know.

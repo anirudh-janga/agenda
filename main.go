@@ -12,16 +12,20 @@ import (
 	"os/signal"
 	"runtime/debug"
 	"syscall"
+	"time"
 
 	"github.com/anirudh-janga/agenda/internal/config"
 	"github.com/anirudh-janga/agenda/internal/core"
 	"github.com/anirudh-janga/agenda/internal/mcpserver"
+	"github.com/anirudh-janga/agenda/internal/tui"
 )
 
 const usage = `agenda plans and tracks work done by agents.
 
 Usage:
-  agenda [-config FILE] <command>
+  agenda [-config FILE] [command]
+
+With no command, agenda opens the terminal UI.
 
 Commands:
   serve     Run the MCP server that agents connect to
@@ -66,7 +70,9 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	case "version":
 		fmt.Fprintln(out, version())
 		return nil
-	case "", "help":
+	case "":
+		return openTUI(ctx, *configPath)
+	case "help":
 		fmt.Fprint(out, usage)
 		return nil
 	default:
@@ -93,12 +99,27 @@ func initConfig(path string, out io.Writer) error {
 	return nil
 }
 
-func serve(ctx context.Context, configPath string) error {
+// open loads the config and opens the database it names.
+func open(ctx context.Context, configPath string) (config.Config, *core.Store, error) {
 	c, err := config.Load(configPath)
+	if err != nil {
+		return c, nil, err
+	}
+	store, err := core.Open(ctx, c.Database.Path)
+	return c, store, err
+}
+
+func openTUI(ctx context.Context, configPath string) error {
+	c, store, err := open(ctx, configPath)
 	if err != nil {
 		return err
 	}
-	store, err := core.Open(ctx, c.Database.Path)
+	defer store.Close()
+	return tui.Run(ctx, tui.Options{Store: store, Refresh: time.Duration(c.TUI.Refresh), Addr: c.Server.Addr})
+}
+
+func serve(ctx context.Context, configPath string) error {
+	c, store, err := open(ctx, configPath)
 	if err != nil {
 		return err
 	}

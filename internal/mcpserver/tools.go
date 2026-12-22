@@ -95,15 +95,8 @@ func summarize(p *core.Plan) outline {
 func outlinePlan(p *core.Plan) outline {
 	o := summarize(p)
 	o.Context = p.Context
-	current := p.CurrentWave()
 	for _, w := range p.Waves {
-		state := "locked"
-		if closed, total := w.Progress(); closed == total {
-			state = "finished"
-		} else if w == current {
-			state = "open"
-		}
-		wo := waveOutline{ID: w.ID, Title: w.Title, Goal: w.Goal, State: state, Stories: []storyOutline{}}
+		wo := waveOutline{ID: w.ID, Title: w.Title, Goal: w.Goal, State: p.State(w), Stories: []storyOutline{}}
 		for _, st := range w.Stories {
 			wo.Stories = append(wo.Stories, storyOutline{st.ID, st.Title, st.Goal, st.Status, st.Assignee, st.Summary})
 		}
