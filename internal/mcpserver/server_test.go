@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -21,7 +22,12 @@ func serve(t *testing.T, token string) *httptest.Server {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(Handler(Options{Store: store, Token: token, Version: "test", Timezone: "Asia/Tokyo", Log: slog.New(slog.DiscardHandler)}))
+	h, err := Handler(Options{Store: store, Token: token, Version: "test", Timezone: "Asia/Tokyo",
+		Skills: os.DirFS("../../plugin/skills"), Log: slog.New(slog.DiscardHandler)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(h)
 	t.Cleanup(func() { srv.Close(); store.Close() })
 	return srv
 }

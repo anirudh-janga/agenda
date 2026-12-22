@@ -7,6 +7,7 @@ import (
 	"crypto/subtle"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
@@ -45,15 +46,21 @@ type Options struct {
 	Version string
 	// Timezone is the default for new routines.
 	Timezone string
-	Log      *slog.Logger
+	// Skills holds NAME/SKILL.md files, offered as prompts so that clients
+	// without plugin support can use them too.
+	Skills fs.FS
+	Log    *slog.Logger
 }
 
 // Handler serves MCP at /mcp and a health check at /healthz. A client may name
 // itself once with /mcp?agent=NAME rather than in every call.
-func Handler(o Options) http.Handler {
+func Handler(o Options) (http.Handler, error) {
 	server := mcp.NewServer(&mcp.Implementation{Name: "agenda", Version: o.Version},
 		&mcp.ServerOptions{Instructions: instructions})
 	addTools(server, o)
+	if err := addPrompts(server, o.Skills); err != nil {
+		return nil, err
+	}
 
 	// Stateless, so agents that run for weeks survive a server restart.
 	streamable := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server },
@@ -70,7 +77,7 @@ func Handler(o Options) http.Handler {
 		fmt.Fprintln(w, "agenda", o.Version)
 	})
 	// Web pages must not be able to reach a server on the user's machine.
-	return http.NewCrossOriginProtection().Handler(mux)
+	return http.NewCrossOriginProtection().Handler(mux), nil
 }
 
 func authorize(token string, next http.Handler) http.Handler {

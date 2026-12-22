@@ -1,0 +1,11 @@
+{
+  "name": "agenda",
+  "owner": { "name": "anirudh-janga" },
+  "plugins": [
+    {
+      "name": "agenda",
+      "source": "./plugin",
+      "description": "Plan and carry out long-running work with agenda."
+    }
+  ]
+}
