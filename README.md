@@ -40,7 +40,7 @@ From a clone, `make install` builds agenda and puts it in `~/.local/bin`. Use `m
 Then:
 
 ```sh
-agenda init     # writes ~/.config/agenda/config.toml
+agenda init     # writes ~/.config/agenda/config.toml and adds the MCP server in user scope
 agenda          # opens the UI, and runs the MCP server and the routines behind it
 ```
 
@@ -53,6 +53,8 @@ Agents can connect for as long as the UI is open. To keep them going without it,
 With a story ID, `agenda start` starts an agent on that story instead.
 
 ## Connect an agent
+
+`agenda init` registers the MCP server in user scope for any installed agent CLI (`claude`, `codex`, `opencode`, `agy`).
 
 The plugin in [`plugin/`](plugin) registers the MCP server and adds a skill for each level of work. It follows the open [Agent Plugins](https://agent-plugins.org/specification) layout.
 
