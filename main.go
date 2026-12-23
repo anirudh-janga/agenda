@@ -60,7 +60,7 @@ Commands:
                 [-with AGENT] [-folder DIR]; give several IDs to start several
   agents        List the agents that can be started
   backup FILE   Copy the database to a new file, even while the server runs
-  init          Write a config file with the defaults
+  init          Write a config file and register the MCP server in user scope
   version       Print the version
 
 The config file is $AGENDA_CONFIG, or ~/.config/agenda/config.toml.
@@ -106,7 +106,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	case "backup":
 		return backup(ctx, *configPath, flags.Arg(1), out)
 	case "init":
-		return initConfig(*configPath, out)
+		return initConfig(ctx, *configPath, out)
 	case "version":
 		fmt.Fprintln(out, version())
 		return nil
@@ -118,25 +118,6 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	default:
 		return fmt.Errorf("unknown command %q; try \"agenda help\"", cmd)
 	}
-}
-
-func initConfig(path string, out io.Writer) error {
-	created, err := config.Init(path)
-	if err != nil {
-		return err
-	}
-	if created {
-		fmt.Fprintln(out, "Wrote", path)
-	} else {
-		fmt.Fprintln(out, "Kept the existing", path)
-	}
-	c, err := config.Load(path)
-	if err != nil {
-		return err
-	}
-	fmt.Fprintln(out, "Database:", c.Database.Path)
-	fmt.Fprintf(out, "Server:   http://%s/mcp\n", c.Server.Addr)
-	return nil
 }
 
 // open loads the config and opens the database it names.
