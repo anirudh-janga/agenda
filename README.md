@@ -46,6 +46,21 @@ agenda          # opens the UI, and runs the MCP server and the routines behind 
 
 Agents can connect for as long as the UI is open. To keep them going without it, run `agenda serve` instead, by hand or [at login](#run-at-login). The UI then uses that server. If several agendas are open, one of them serves, and another takes over within seconds when it closes.
 
+### In a tmux session
+
+`agenda start` attaches to agenda's tmux session, or creates it if there is none. Inside tmux, it switches to it. Creating it needs [smug](https://github.com/ivaaaan/smug) and a smug file and session called `agenda`, such as `~/.config/smug/agenda.yml`:
+
+```yaml
+session: agenda
+root: ~/
+windows:
+  - name: agenda
+    commands:
+      - agenda
+```
+
+With a story ID, `agenda start` starts an agent on that story instead.
+
 ## Connect an agent
 
 The plugin in [`plugin/`](plugin) registers the MCP server and adds a skill for each level of work. It follows the open [Agent Plugins](https://agent-plugins.org/specification) layout.
