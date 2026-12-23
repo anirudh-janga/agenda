@@ -48,7 +48,7 @@ Agents can connect for as long as the UI is open. To keep them going without it,
 
 ### In a tmux session
 
-`agenda start` attaches to agenda's tmux session, or creates it if there is none. Inside tmux, it switches to it. This needs [smug](https://github.com/ivaaaan/smug) and a smug file called `agenda`, such as `~/.config/smug/agenda.yml`:
+`agenda start` attaches to agenda's tmux session, or creates it if there is none. Inside tmux, it switches to it. Creating it needs [smug](https://github.com/ivaaaan/smug) and a smug file and session called `agenda`, such as `~/.config/smug/agenda.yml`:
 
 ```yaml
 session: agenda
@@ -59,7 +59,7 @@ windows:
       - agenda
 ```
 
-Attaching detaches other terminals from the session. With a story ID, `agenda start` starts an agent on that story instead.
+With a story ID, `agenda start` starts an agent on that story instead.
 
 ## Connect an agent
 
