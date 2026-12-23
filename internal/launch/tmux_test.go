@@ -46,7 +46,7 @@ func TestRealTmux(t *testing.T) {
 	// The agent shows its argument and its folder, then repeats what it is told.
 	script := `printf '<%s>\n' "$1"; pwd; while read -r line; do echo "got $line"; done`
 	a := &core.Window{Agent: "claude-1", Label: "◐ one #(touch evil) 0/2"}
-	if err := tm.open(t.Context(), "agenda-1", a, folder, []string{"sh", "-c", script, "sh", "$HOME; #{pid};"}); err != nil {
+	if err := tm.open(t.Context(), "plan-1", a, folder, []string{"sh", "-c", script, "sh", "$HOME; #{pid};"}); err != nil {
 		if strings.Contains(err.Error(), "Operation not permitted") {
 			t.Skip("tmux may not create a socket here: ", err)
 		}
@@ -66,7 +66,7 @@ func TestRealTmux(t *testing.T) {
 	})
 
 	b := &core.Window{Agent: "codex-2", Label: "two"}
-	if err := tm.open(t.Context(), "agenda-1", b, folder, []string{"sleep", "60"}); err != nil {
+	if err := tm.open(t.Context(), "plan-1", b, folder, []string{"sleep", "60"}); err != nil {
 		t.Fatal(err)
 	}
 	if a.Session != b.Session || a.Tab == b.Tab || a.Block == b.Block {
@@ -80,7 +80,7 @@ func TestRealTmux(t *testing.T) {
 		}
 		return s
 	}
-	if got, want := names(), "agenda-1 ◐ one (touch evil) 0/2 1\nagenda-1 two 0\n"; got != want {
+	if got, want := names(), "plan-1 ◐ one (touch evil) 0/2 1\nplan-1 two 0\n"; got != want {
 		t.Errorf("got windows %q, want %q", got, want)
 	}
 	if err := tm.rename(t.Context(), b, "✓ two"); err != nil {
@@ -90,7 +90,7 @@ func TestRealTmux(t *testing.T) {
 	if err != nil || attach == nil {
 		t.Fatal(attach, err)
 	}
-	if got := names(); !strings.Contains(got, "agenda-1 ✓ two 1") {
+	if got := names(); !strings.Contains(got, "plan-1 ✓ two 1") {
 		t.Errorf("the window was not renamed and selected: %q", got)
 	}
 
@@ -103,11 +103,22 @@ func TestRealTmux(t *testing.T) {
 	}
 	eventually("the text is submitted", func() bool { return strings.Contains(screen(a), "got go on;") })
 
+	// From inside, the session's name does not matter.
+	t.Setenv("TMUX", a.Session+",1,0")
+	t.Setenv("TMUX_PANE", pane(a))
+	c := &core.Window{Agent: "agy-3", Label: "three"}
+	if err := tm.open(t.Context(), "plan-9", c, folder, []string{"sleep", "60"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := names(); !strings.Contains(got, "plan-1 three 0") {
+		t.Errorf("the window is not in the session of agenda, behind the others: %q", got)
+	}
+
 	live, err := tm.panes(t.Context(), a.Session)
 	if err != nil || !live[a.Block] || !live[b.Block] {
 		t.Errorf("live: %v, %v", live, err)
 	}
-	for _, w := range []*core.Window{a, b} {
+	for _, w := range []*core.Window{a, b, c} {
 		if _, err := tm.run(t.Context(), w.Session, "kill-pane", "-t", pane(w)); err != nil {
 			t.Fatal(err)
 		}

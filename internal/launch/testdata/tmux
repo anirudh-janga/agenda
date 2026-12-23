@@ -22,7 +22,7 @@ while :; do
 	esac
 done
 command="$1"; shift
-[ -s panes ] || [ "$command" = new-session ] || { echo "no server running on $FAKE_TMUX" >&2; exit 1; }
+[ -s panes ] || [ "$command" = new-session ] || [ -n "${TMUX:-}" ] || { echo "no server running on $FAKE_TMUX" >&2; exit 1; }
 
 target= session= cwd=
 if [ "$command" != set-buffer ]; then
@@ -37,6 +37,7 @@ if [ "$command" != set-buffer ]; then
 	done
 fi
 case "$target" in
+%own) ;; # the pane that agenda runs in
 %*) grep -q " $target\$" panes || { echo "can't find pane: $target" >&2; exit 1; } ;;
 esac
 
@@ -52,8 +53,9 @@ new-session)
 	add "$session" ;;
 new-window)
 	session="${target#=}"; session="${session%:}"
-	grep -q "^$session " panes || { echo "can't find session: $session" >&2; exit 1; }
+	[ "$session" = '$own' ] || grep -q "^$session " panes || { echo "can't find session: $session" >&2; exit 1; }
 	add "$session" ;;
+display-message) echo '$own' ;;
 list-panes) while read -r _ _ pane; do echo "$pane@$(cat started) 0"; done < panes ;;
 capture-pane) cat screen 2>/dev/null || true ;;
 rename-window|select-window|switch-client|copy-mode|set-buffer|paste-buffer|send-keys) ;;

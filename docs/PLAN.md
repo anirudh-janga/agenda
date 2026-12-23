@@ -193,7 +193,7 @@ they are doing.
 - Accept: Claude, Antigravity (`agy`) and Codex are built in; a config entry adds or replaces one
 - Accept: a plan or wave starts one agent for each story that is ready
 - Accept: an agent started on a task does only that task, then releases the story
-- Accept: one tmux session per plan, one window per story, without stealing the focus
+- Accept: one window per story, in agenda's own tmux session or else one session per plan, without stealing the focus
 - Accept: agents keep their own permission prompts; agenda never turns them off
 - Accept: a failed start frees the story; a closed window is noticed and reported
 - Accept: the window's name follows the story's state and tasks

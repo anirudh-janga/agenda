@@ -36,8 +36,14 @@ var (
 	errDuplicate = errors.New("the tmux session already exists")
 )
 
-// SessionName is the tmux session that holds the windows of a plan.
-func SessionName(planID int64) string { return fmt.Sprintf("agenda-%d", planID) }
+// InTmux reports whether agenda runs in tmux. Agents then get windows in the
+// same session.
+func InTmux() bool { return os.Getenv("TMUX") != "" }
+
+// SessionName is the session that holds the windows of a plan when agenda does
+// not run in tmux. It does not start with "agenda": tmux also finds sessions by
+// the start of their name, and people call their own session that.
+func SessionName(planID int64) string { return fmt.Sprintf("plan-%d", planID) }
 
 // run calls tmux. Without a socket, tmux picks the server: the one that agenda
 // runs in, or else the default one.
@@ -76,15 +82,28 @@ func (t tmux) run(ctx context.Context, socket string, args ...string) (string, e
 	return "", fmt.Errorf("tmux %s: %s", args[0], what)
 }
 
-// open runs command in a new window of a session, which it creates if needed,
-// and fills in where w ended up. It does not take the focus from what the
+// open runs command in a new window and fills in where w ended up. The window
+// goes into the session that agenda runs in, or else into the named one, which
+// is created if needed. It does not take the focus from what the
 // person is doing.
 func (t tmux) open(ctx context.Context, session string, w *core.Window, folder string, command []string) error {
 	// With several arguments, tmux runs the command without a shell.
 	rest := append([]string{"-P", "-F", openedFormat, "-n", windowName(w.Label), "-c", literal(folder), "--"}, command...)
-	out, err := t.run(ctx, "", append([]string{"new-session", "-d", "-x", "200", "-y", "50", "-s", session}, rest...)...)
-	if errors.Is(err, errDuplicate) {
-		out, err = t.run(ctx, "", append([]string{"new-window", "-d", "-t", "=" + session + ":"}, rest...)...)
+	addTo := func(session string) (string, error) {
+		return t.run(ctx, "", append([]string{"new-window", "-d", "-t", session + ":"}, rest...)...)
+	}
+	var out string
+	var err error
+	if InTmux() {
+		var current string
+		if current, err = t.current(ctx); err == nil {
+			out, err = addTo(current)
+		}
+	} else {
+		out, err = t.run(ctx, "", append([]string{"new-session", "-d", "-x", "200", "-y", "50", "-s", session}, rest...)...)
+		if errors.Is(err, errDuplicate) {
+			out, err = addTo("=" + session)
+		}
 	}
 	if err != nil {
 		return err
@@ -95,6 +114,16 @@ func (t tmux) open(ctx context.Context, session string, w *core.Window, folder s
 	}
 	w.Tab, w.Block, w.Session = parts[0], parts[1], parts[2]
 	return nil
+}
+
+// current returns the ID of the session that agenda runs in.
+func (t tmux) current(ctx context.Context) (string, error) {
+	args := []string{"display-message", "-p"}
+	if own := os.Getenv("TMUX_PANE"); own != "" {
+		args = append(args, "-t", own)
+	}
+	out, err := t.run(ctx, "", append(args, "#{session_id}")...)
+	return strings.TrimSpace(out), err
 }
 
 // literal keeps tmux from expanding formats in an argument. One of them,

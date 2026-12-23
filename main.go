@@ -310,7 +310,11 @@ func start(ctx context.Context, configPath string, args []string, out io.Writer)
 	}
 	windows, err := launch.New(store, c.Launch).Start(ctx, r)
 	for _, w := range windows {
-		fmt.Fprintf(out, "Started %s on story %d in tmux session %s\n", w.Agent, w.StoryID, launch.SessionName(w.PlanID))
+		where := "a new window"
+		if !launch.InTmux() {
+			where = "tmux session " + launch.SessionName(w.PlanID)
+		}
+		fmt.Fprintf(out, "Started %s on story %d in %s\n", w.Agent, w.StoryID, where)
 	}
 	return err
 }

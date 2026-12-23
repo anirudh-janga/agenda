@@ -444,6 +444,7 @@ func TestStartingAgentsFromTheTree(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("FAKE_TMUX", dir)
 	t.Setenv("TMUX", dir+",1,0") // as if agenda ran in the same tmux
+	t.Setenv("TMUX_PANE", "%own")
 	command, err := filepath.Abs("../launch/testdata/tmux")
 	if err != nil {
 		t.Fatal(err)

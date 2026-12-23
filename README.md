@@ -106,7 +106,7 @@ Or press `s` in the UI on a plan, wave, story or task, and choose the agent with
 
 - A plan or a wave gets one agent per story, for the stories that are ready now. Start it again when the next wave opens. `launch.max` limits how many run at once.
 - An agent started on a task claims the story, does only that task, and releases the story. Close its window before you start another agent on the same story.
-- Each plan gets its own tmux session, `agenda-3` for plan 3, with one window per story. The window's name shows the story's state and finished tasks.
+- When agenda runs in tmux, agents open in windows of the same session. Otherwise each plan gets its own session, `plan-3` for plan 3. The window's name shows the story's state and finished tasks.
 - Agents start in the plan's folder. The first start uses `-folder DIR`, or the folder you are in, and agenda remembers it.
 - Each agent keeps its own permission prompts, and needs the agenda plugin or MCP server set up.
 - `o` goes to a story's window. If agenda does not run in tmux itself, it attaches to the session; detach with `ctrl+b d` to come back.

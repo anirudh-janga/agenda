@@ -122,7 +122,7 @@ func TestOneSessionPerPlanAndOneWindowPerStory(t *testing.T) {
 	if st := f.story(1); st.Assignee != b.Agent || st.Status != core.StoryInProgress {
 		t.Errorf("story is %s, held by %q", st.Status, st.Assignee)
 	}
-	for _, want := range []string{"new-session -d", "-s agenda-1", "-n ◐ first 0/2", "-- true You are claude-1,", "new-window -d -t =agenda-1:", "-- true --flag You are codex-2,"} {
+	for _, want := range []string{"new-session -d", "-s plan-1", "-n ◐ first 0/2", "-- true You are claude-1,", "new-window -d -t =plan-1:", "-- true --flag You are codex-2,"} {
 		if !strings.Contains(f.calls(), want) {
 			t.Errorf("tmux was not called with %q:\n%s", want, f.calls())
 		}
@@ -251,6 +251,18 @@ func TestAnotherServersPaneIsNotOurs(t *testing.T) {
 	f.sync()
 	if open, _ := f.store.Windows(t.Context()); len(open) != 0 {
 		t.Errorf("still open: %+v", open[0])
+	}
+}
+
+func TestInTmuxAgentsJoinTheSession(t *testing.T) {
+	f := setup(t, "first")
+	t.Setenv("TMUX", f.dir+",1,0")
+	t.Setenv("TMUX_PANE", "%own")
+	if _, err := f.start(0, ""); err != nil {
+		t.Fatal(err)
+	}
+	if calls := f.calls(); !strings.Contains(calls, "new-window -d -t $own:") || strings.Contains(calls, "new-session") {
+		t.Errorf("not in the session of agenda:\n%s", calls)
 	}
 }
 
