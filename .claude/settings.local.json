@@ -1,0 +1,8 @@
+{
+  "sandbox": {
+    "excludedCommands": [
+      "git push *",
+      "gh *"
+    ]
+  }
+}
