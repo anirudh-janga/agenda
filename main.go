@@ -52,8 +52,8 @@ With no command, agenda opens the terminal UI and runs the MCP server while it
 is open.
 
 Commands:
-  start         Attach to agenda's tmux session, or create it with smug from
-                your smug file "agenda"
+  start         Attach to agenda's tmux session, or create it with smug in
+                the current folder
   serve         Run the MCP server and the routines without the UI, to keep
                 them going when the UI is closed
   start STORY   Open a Rex window with an agent that carries out the story
@@ -98,7 +98,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		return serve(ctx, *configPath)
 	case "start":
 		if flags.NArg() == 1 {
-			return openSession()
+			return openSession(*configPath)
 		}
 		return start(ctx, *configPath, flags.Args()[1:], out)
 	case "agents":
