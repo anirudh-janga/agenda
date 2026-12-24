@@ -179,7 +179,7 @@ type doneMsg struct {
 	err    error
 }
 
-// activeFor is how recently an agent must have called to count as online. It
+// activeFor is how recently an agent must have called to count as active. It
 // is longer than an agent waits on its inbox.
 const activeFor = 2 * time.Minute
 
@@ -187,7 +187,7 @@ const activeFor = 2 * time.Minute
 const messageLimit = 500
 
 func newApp(ctx context.Context, o Options) *app {
-	a := &app{Options: o, ctx: ctx, screens: []screen{newPlans(), messages{}, routines{}, agents{}, stats{}}}
+	a := &app{Options: o, ctx: ctx, screens: []screen{newPlans(), messages{}, routines{}, stats{}}}
 	a.lists = make([]list, len(a.screens))
 	return a
 }
@@ -513,6 +513,18 @@ func (a *app) render() string {
 	return a.header() + "\n" + body + "\n" + a.footer()
 }
 
+// activeAgents counts the agents that called recently and are not stopped by a
+// usage limit.
+func (a *app) activeAgents() int {
+	n := 0
+	for _, ag := range a.data.agents {
+		if ag.LimitedUntil.IsZero() && a.now.Sub(ag.LastSeen) < activeFor {
+			n++
+		}
+	}
+	return n
+}
+
 func (a *app) header() string {
 	left := badge.Render(" agenda ")
 	for i, s := range a.screens {
@@ -528,9 +540,16 @@ func (a *app) header() string {
 	}
 	right := red.Render("○ server off")
 	if a.data.server {
-		right = green.Render(disc) + dim.Render(" "+a.Addr)
-		if ansi.StringWidth(left)+ansi.StringWidth(right)+2 > a.width {
-			right = green.Render(disc) // the tabs matter more than the address
+		active := ""
+		if n := a.activeAgents(); n > 0 {
+			active = dim.Render(count(n, "agent") + " active ")
+		}
+		// The tabs matter most, then the agents, then the address.
+		up := green.Render(disc)
+		for _, right = range []string{active + up + dim.Render(" "+a.Addr), active + up, up} {
+			if ansi.StringWidth(left)+ansi.StringWidth(right)+2 <= a.width {
+				break
+			}
 		}
 	}
 	return spread(left, right+" ", a.width)
@@ -666,7 +685,7 @@ const helpText = `
    g  G              first and last
    PgUp PgDn         one page
    d                 open the details; d or esc closes them
-   1 to 5            switch screens
+   1 to 4            switch screens
 
  Marks
    ⠹ an agent is working on it now

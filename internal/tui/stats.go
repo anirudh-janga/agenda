@@ -231,17 +231,14 @@ func (stats) rows(a *app) []row {
 	}
 	add(&rows, statCalls, fmt.Sprintf("Tool calls  %d", s.Calls.Calls), dots(today, week, refused))
 
-	active, holding := 0, 0
+	holding := 0
 	for _, ag := range a.data.agents {
-		if a.now.Sub(ag.LastSeen) < activeFor {
-			active++
-		}
 		if len(ag.Stories) > 0 {
 			holding++
 		}
 	}
 	add(&rows, statAgents, fmt.Sprintf("Agents  %d", len(a.data.agents)),
-		dots(fmt.Sprintf("%d active", active), fmt.Sprintf("%d holding stories", holding)))
+		dots(fmt.Sprintf("%d active", a.activeAgents()), fmt.Sprintf("%d holding stories", holding)))
 	add(&rows, statMessages, fmt.Sprintf("Messages  %d", s.Sent),
 		dots(fmt.Sprintf("%d acked", s.Sent-s.Unacked), fmt.Sprintf("%d waiting", s.Unacked)))
 
@@ -270,6 +267,16 @@ func (stats) rows(a *app) []row {
 		mark, facts = yellow.Render(exclamation), yellow.Render(count(warnings, "warning"))
 	}
 	return append(rows, row{key: statLog, mark: mark, title: "Server log", facts: facts})
+}
+
+func agentState(a *app, ag *core.Agent) (mark, status string) {
+	if !ag.LimitedUntil.IsZero() {
+		return yellow.Render(disc), limitedFact(a, ag.LimitedUntil)
+	}
+	if a.now.Sub(ag.LastSeen) < activeFor {
+		return green.Render(disc), "active"
+	}
+	return dim.Render(circle), "quiet"
 }
 
 // meter is one line of a bar chart.
