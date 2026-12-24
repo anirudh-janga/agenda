@@ -616,6 +616,53 @@ func TestHumanChecksInTheTree(t *testing.T) {
 	h.wellFormed()
 }
 
+func TestLinksAndAttribution(t *testing.T) {
+	h := start(t, 120, 50)
+	plan := h.create(newPlan("Alpha", "first"))
+	id, ctx := plan.Waves[0].Stories[0].ID, t.Context()
+	if err := h.Store.Introduce(ctx, "w", "claude", "opus"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.Store.ClaimStory(ctx, "w", id, false); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
+	h.press("j", "enter", "j")
+	h.see("w (opus)")
+	h.press("L")
+	h.see("Link for first", "Address", "Title")
+	h.typeText("nonsense")
+	h.press("ctrl+s")
+	h.see("not a complete address", "Link for first") // still open
+	h.press("esc", "L")
+	h.typeText("https://github.com/o/r/pull/7")
+	h.press("tab", "tab", "tab")
+	h.typeText("The fix")
+	h.press("ctrl+s")
+	h.see("Added the link", "1 link")
+	h.press("enter")
+	h.see("The fix", "pull request", "https://github.com/o/r/pull/7")
+	h.press("d")
+	h.see("Worked on by", "w (claude, opus)", "added by user")
+	h.wellFormed()
+	h.press("d", "j", "j", "d")
+	h.see("Address", "Part of")
+	h.press("d", "x")
+	h.see("Removed the link The fix")
+	h.press("j")
+	h.hide("The fix")
+
+	h.press("g", "R")
+	h.typeText("git@github.com:o/r.git")
+	h.press("tab")
+	h.typeText("main")
+	h.press("ctrl+s")
+	h.see("Saved the repository", "Repository and links", "git@github.com:o/r.git · main")
+	h.press("x")
+	h.see("Select a link")
+	h.wellFormed()
+}
+
 func TestChoosingTheTmuxSession(t *testing.T) {
 	h := start(t, 120, 30)
 	dir := t.TempDir()

@@ -17,8 +17,8 @@ Someone else will carry this plan out: perhaps a smaller model, perhaps months f
 
 - **goal**: the outcome that makes it worthwhile, in a sentence. "Checkout answers within 300 ms at twice today's traffic", not "Make checkout faster".
 - **context**: what every worker needs whichever story they take. Where things live, conventions, constraints, environments, decisions already made and why, what is out of scope.
+- **repository**: the address of the code and the branch that work starts from, as `git remote -v` shows it. For a plan that exists, use `set_repository`. Attach designs, issues and documents to the plan with `add_link`.
 - **waves**: ordered stages that each leave something useful. Put the riskiest unknown early. Stories that need each other's results go in different waves; stories in one wave must not get in each other's way.
-
 - **human checks**: for a wave whose result the person should see, the steps to set it up, look at it, confirm it and clean up. See agenda-wave.
 
 ## Each story

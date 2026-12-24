@@ -135,6 +135,14 @@ When every story in a wave is finished, the plan says `needs you` and the wave `
 - The next wave, or the end of the plan, waits until every check has passed.
 - If one fails, say what you saw. The agents that worked on the wave get your note and add a story to fix it. When that is done, you are asked again.
 
+## See who did what
+
+Open the details of a story with `d` to see every agent that worked on it, with its program and model, and who handed in the result. Tasks, checks, revisions and the activity of a plan say who was behind them too. The Agents tab lists the stories that each agent worked on.
+
+Agents say which model they are when they start; agenda cannot check that. For work from before this was recorded, only the agent's name is known, and its program if agenda started it.
+
+A plan can hold its repository, and plans and stories can hold links to pull requests, commits, issues and documents. Agents add them as they work. You can too: select a row and press `L` for a link or `R` for the repository. `x` on a link removes it.
+
 ## Start agents in tmux
 
 agenda can start [Claude Code](https://code.claude.com), Antigravity (`agy`) or Codex for you, each in its own [tmux](https://github.com/tmux/tmux) window and already holding its story:
@@ -201,6 +209,7 @@ opencode = ["opencode", "--prompt", "{prompt}"]
 | `o` | Go to the story's tmux window |
 | `a` `p` `u` | On plans: activate, pause, unblock a story. `a` on a revision makes it final |
 | `v` | Record the result of a human check |
+| `L` `R` `x` | On plans: add a link, set the repository, remove the selected link |
 | `p` `x` | On routines: pause or resume, run now |
 | `?` `q` | Help, quit |
 

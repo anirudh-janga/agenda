@@ -241,6 +241,15 @@ with nobody watching.
 - Accept: revisions carry human checks too
 - Post-success: check a real wave using nothing but its steps
 
+### 7.3 Attribution, repository and links
+**Goal:** months later you can tell who did a story, with which model, and where the result is.
+- Accept: a story lists every agent that worked on it, not only the last one
+- Accept: program and model are kept as they were at the time, even when a name is reused
+- Accept: tasks, checks, revisions and history name who was behind them
+- Accept: a plan has a repository, and plans and stories have links
+- Accept: addresses with passwords or tokens in them are refused
+- Post-success: trace a merged pull request back to the agent and model that wrote it
+
 ## How each story ships
 
 One branch, one small PR. Tests pass locally with the race detector, the story's

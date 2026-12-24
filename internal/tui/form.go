@@ -18,7 +18,8 @@ type form struct {
 	// choices are what up and down go through in a field, by its index.
 	choices map[int][]string
 	body    textarea.Model
-	focus   int // index into fields, or len(fields) for the body
+	short   bool // there are only fields, no body
+	focus   int  // index into fields, or len(fields) for the body
 	submit  func(fields []string, body string) tea.Cmd
 	// sending is set while a submission is under way. The form stays open
 	// until it succeeds, so a refusal never loses what was typed.
@@ -57,6 +58,12 @@ func (f *form) choice(label, value string, values []string) *form {
 	}
 	f.choices[len(f.fields)] = values
 	return f.field(label, value)
+}
+
+// withoutBody leaves out the longer text.
+func (f *form) withoutBody() *form {
+	f.short = true
+	return f
 }
 
 // choose puts the next or previous choice in the focused field.
@@ -101,6 +108,9 @@ func (f *form) refocus() tea.Cmd {
 func (f *form) update(msg tea.Msg) (cancelled bool, cmd tea.Cmd) {
 	if k, ok := msg.(tea.KeyPressMsg); ok {
 		n := len(f.fields) + 1
+		if f.short {
+			n--
+		}
 		switch key := k.String(); {
 		case key == "esc":
 			return true, nil
@@ -144,6 +154,9 @@ func (f *form) render(width, height int) string {
 	for i, label := range f.labels {
 		f.fields[i].SetWidth(max(1, width-14))
 		lines = append(lines, heading.Render(fit(label, 9))+f.fields[i].View())
+	}
+	if f.short {
+		return panel(f.title, pad(lines), width, height, true)
 	}
 	lines = append(lines, "")
 	f.body.SetWidth(max(1, width-4))

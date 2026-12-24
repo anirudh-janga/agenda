@@ -61,10 +61,15 @@ func (s *Store) ReserveWindow(ctx context.Context, actor string, storyID int64, 
 			WHERE w.story_id = ? AND w.agent = s.assignee)`, storyID).Scan(&gone); err != nil {
 			return err
 		}
+		opened := s.now() // before the claim, so that WindowFailed can tell it apart from older ones
+		// The model is not known until the agent introduces itself.
+		if err := s.setProfile(tx, agent, program, ""); err != nil {
+			return err
+		}
 		if b, err = s.claim(tx, agent, storyID, gone); err != nil {
 			return err
 		}
-		w = &Window{PlanID: b.PlanID, StoryID: storyID, Agent: agent, Program: program, OpenedAt: s.now()}
+		w = &Window{PlanID: b.PlanID, StoryID: storyID, Agent: agent, Program: program, OpenedAt: opened}
 		w.ID, err = insert(tx, "INSERT INTO windows (plan_id, story_id, agent, program, opened_at) VALUES (?, ?, ?, ?, ?)",
 			w.PlanID, w.StoryID, w.Agent, w.Program, w.OpenedAt.UnixMilli())
 		if err != nil {
@@ -92,6 +97,11 @@ func (s *Store) WindowFailed(ctx context.Context, w *Window, cause error) error 
 		}
 		if _, err := tx.Exec(`UPDATE stories SET status = 'todo', assignee = ''
 			WHERE id = ? AND assignee = ? AND status = 'in_progress'`, w.StoryID, w.Agent); err != nil {
+			return err
+		}
+		// The agent never ran, so it did not work on the story.
+		if _, err := tx.Exec("DELETE FROM activity WHERE story_id = ? AND actor = ? AND kind = 'story_claimed' AND at >= ?",
+			w.StoryID, w.Agent, w.OpenedAt.UnixMilli()); err != nil {
 			return err
 		}
 		return s.log(tx, w.PlanID, w.StoryID, System, "window_failed", "Could not open the window: "+cause.Error())
@@ -188,8 +198,10 @@ func loadWindows(tx *sql.Tx, where string) ([]*Window, error) {
 // SetPlanFolder records where the plan's work happens.
 func (s *Store) SetPlanFolder(ctx context.Context, planID int64, folder string) error {
 	return s.write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.Exec("UPDATE plans SET folder = ? WHERE id = ?", folder, planID)
-		return err
+		if _, err := tx.Exec("UPDATE plans SET folder = ? WHERE id = ?", folder, planID); err != nil {
+			return err
+		}
+		return s.log(tx, planID, 0, User, "folder_set", "Set the folder to "+folder)
 	})
 }
 

@@ -16,6 +16,7 @@ type Brief struct {
 	PlanGoal    string      `json:"plan_goal"`
 	PlanContext string      `json:"plan_context,omitempty"`
 	PlanStatus  string      `json:"plan_status"`
+	Repository  Repository  `json:"repository,omitzero"`
 	WaveTitle   string      `json:"wave_title"`
 	WaveGoal    string      `json:"wave_goal,omitempty"`
 	Story       *Story      `json:"story"`
@@ -110,7 +111,7 @@ func (s *Store) claim(tx *sql.Tx, agent string, storyID int64, takeOver bool) (*
 	case st.Status == StoryBlocked:
 		// Claiming a blocked story means the obstacle is gone.
 	case st.Assignee == agent:
-		return b, nil
+		return b, askToIntroduce(tx, agent, b)
 	case !takeOver:
 		return nil, fmt.Errorf("story %d is %s by %s; take it over only if that agent is gone", storyID, st.Status, st.Assignee)
 	case st.Status == StoryVerifying:
@@ -133,8 +134,10 @@ func (s *Store) claim(tx *sql.Tx, agent string, storyID int64, takeOver bool) (*
 			return nil, err
 		}
 	}
-	b, _, err = loadBrief(tx, storyID)
-	return b, err
+	if b, _, err = loadBrief(tx, storyID); err != nil {
+		return nil, err
+	}
+	return b, askToIntroduce(tx, agent, b)
 }
 
 // TaskUpdate changes one task. Empty fields are left alone.
@@ -163,8 +166,9 @@ func (s *Store) UpdateTasks(ctx context.Context, agent string, storyID int64, up
 				return fmt.Errorf("task %d: status must be todo, doing, done or skipped, not %q", u.ID, u.Status)
 			}
 			var title string
-			err := tx.QueryRow(`UPDATE tasks SET status = COALESCE(NULLIF(?, ''), status), note = COALESCE(NULLIF(?, ''), note)
-				WHERE id = ? AND story_id = ? RETURNING title`, u.Status, u.Note, u.ID, storyID).Scan(&title)
+			err := tx.QueryRow(`UPDATE tasks SET status = COALESCE(NULLIF(?, ''), status), note = COALESCE(NULLIF(?, ''), note),
+				updated_by = ?, updated_at = ?
+				WHERE id = ? AND story_id = ? RETURNING title`, u.Status, u.Note, agent, s.now().UnixMilli(), u.ID, storyID).Scan(&title)
 			if err != nil {
 				return notFound(err, fmt.Sprintf("task on story %d with ID", storyID), u.ID)
 			}
@@ -172,6 +176,11 @@ func (s *Store) UpdateTasks(ctx context.Context, agent string, storyID int64, up
 				if err := s.log(tx, b.PlanID, storyID, agent, "task_"+u.Status, title); err != nil {
 					return err
 				}
+			}
+		}
+		for _, t := range add {
+			if err := s.log(tx, b.PlanID, storyID, agent, "task_added", t.Title); err != nil {
+				return err
 			}
 		}
 		return insertTasks(tx, storyID, add)
@@ -551,7 +560,7 @@ func loadBrief(tx *sql.Tx, storyID int64) (*Brief, *Plan, error) {
 	}
 	w := p.waveOf(storyID)
 	b := &Brief{
-		PlanID: p.ID, PlanTitle: p.Title, PlanGoal: p.Goal, PlanContext: p.Context, PlanStatus: p.Status,
+		PlanID: p.ID, PlanTitle: p.Title, PlanGoal: p.Goal, PlanContext: p.Context, PlanStatus: p.Status, Repository: p.Repository,
 		WaveTitle: w.Title, WaveGoal: w.Goal,
 	}
 	for _, st := range w.Stories {
