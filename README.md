@@ -114,7 +114,7 @@ Then settle it. Have an agent merge them:
 
 > Read every revision of agenda plan 3, adopt what makes it better, and finalize it.
 
-Or adopt one as it is: open the plan in the UI, select a revision and press `a`.
+Or adopt one as it is: in the UI, open the plan and then Revisions, select one and press `a`.
 
 To read a revision, press `enter` on it. It opens into its critique, waves and stories, and `enter` on a story shows all of it.
 
