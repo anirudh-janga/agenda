@@ -24,7 +24,7 @@ type caller struct {
 func (c caller) name() string { return c.Agent }
 
 // add registers a tool. It resolves who is calling, records that they are
-// around, and reports errors as tool errors the agent can read and act on.
+// around and what they called, and reports errors as tool errors the agent can read and act on.
 func add[In interface{ name() string }](s *mcp.Server, store *core.Store, log *slog.Logger, readOnly bool,
 	name, description string, do func(ctx context.Context, agent string, in In) (any, error)) {
 	no := false
@@ -42,6 +42,11 @@ func add[In interface{ name() string }](s *mcp.Server, store *core.Store, log *s
 			return nil, nil, err
 		}
 		out, err := do(ctx, agent, in)
+		// A caller that hung up still made the call, but nothing refused it.
+		refused := err != nil && ctx.Err() == nil
+		if err := store.CountCall(context.WithoutCancel(ctx), agent, name, refused); err != nil {
+			log.Warn("could not count the call", "tool", name, "agent", agent, "error", err)
+		}
 		if err != nil {
 			log.Warn("tool refused", "tool", name, "agent", agent, "error", err)
 			return nil, nil, err

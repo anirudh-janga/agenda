@@ -36,7 +36,7 @@ agenda has the address serves; a UI that finds it taken waits to take over.
 | `internal/core` | The rules and the database. The only package that writes SQL |
 | `internal/mcpserver` | Turns MCP tool calls into core operations |
 | `internal/scheduler` | Fires routines when they are due |
-| `internal/logfile` | Keeps the server's log in a file that the TUI shows |
+| `internal/logfile` | Keeps the server's log in a file; the TUI shows the problems in it |
 | `internal/tui` | Reads core, draws it, sends the few human actions |
 
 ### Decisions

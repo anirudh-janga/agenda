@@ -5,6 +5,7 @@ package tui
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strings"
@@ -156,9 +157,10 @@ type data struct {
 	// their ID. They never change, so the next load reuses them.
 	contents map[int64]*core.NewPlan
 	// about is the row that activity belongs to.
-	about  string
-	logs   []logfile.Entry // newest first
-	server bool
+	about    string
+	stats    *core.Stats
+	problems []logfile.Entry // warnings and errors in the log, newest first
+	server   bool
 	// problem is what keeps the server or its log from working.
 	problem string
 }
@@ -185,7 +187,7 @@ const activeFor = 2 * time.Minute
 const messageLimit = 500
 
 func newApp(ctx context.Context, o Options) *app {
-	a := &app{Options: o, ctx: ctx, screens: []screen{newPlans(), messages{}, routines{}, &logs{}}}
+	a := &app{Options: o, ctx: ctx, screens: []screen{newPlans(), messages{}, routines{}, stats{}}}
 	a.lists = make([]list, len(a.screens))
 	return a
 }
@@ -233,10 +235,11 @@ func (a *app) load() tea.Cmd {
 			m.problem = problem()
 		}
 		if logPath != "" {
-			var err error
-			if m.logs, err = logfile.Read(logPath, logLimit); err != nil && m.problem == "" {
+			entries, err := logfile.Read(logPath, logLimit)
+			if err != nil && m.problem == "" {
 				m.problem = err.Error()
 			}
+			m.problems = slices.DeleteFunc(entries, func(e logfile.Entry) bool { return e.Level < slog.LevelWarn })
 		}
 		m.about = about
 		if m.plans, m.err = store.Plans(ctx, core.PlanDraft, core.PlanActive, core.PlanPaused, core.PlanDone, core.PlanArchived); m.err != nil {
@@ -252,6 +255,9 @@ func (a *app) load() tea.Cmd {
 			return m
 		}
 		if m.windows, m.err = store.Windows(ctx); m.err != nil {
+			return m
+		}
+		if m.stats, m.err = store.Stats(ctx); m.err != nil {
 			return m
 		}
 		switch kind, id := parseKey(about); kind {
@@ -446,9 +452,6 @@ func (a *app) rebuild() {
 	key := l.selected()
 	l.rows = a.screens[a.tab].rows(a)
 	l.cursor = min(l.cursor, max(0, len(l.rows)-1))
-	if _, live := a.screens[a.tab].(*logs); live && l.cursor == 0 && !a.dialog {
-		key = l.selected() // at the top, stay with the newest
-	}
 	for i, r := range l.rows {
 		if r.key == key {
 			l.cursor = i // follow the row when others appear above it
@@ -672,7 +675,7 @@ const helpText = `
    s                 start agents on a plan, wave, story or task
    o                 go to the tmux window of a story
    p  x              on routines: pause or resume, run now
-   f                 on plans and logs: choose what to show
+   f                 on plans: choose what to show
 
  Moving
    ↑ ↓  or  j k      move the selection

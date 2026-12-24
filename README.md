@@ -102,12 +102,12 @@ Every row starts with a mark. There are few of them, because the words next to o
 | Mark | Character | Meaning |
 | --- | --- | --- |
 | `⠋` `⠙` `⠹` … | Braille patterns, U+2800 to U+28FF | The spinner: an agent is working on it now, or on something in it when the row is closed. Also shown while agenda loads or sends |
-| `○` | White circle, U+25CB | Not started or not running: to do, draft, locked, paused, not read, or the server is off |
+| `○` | White circle, U+25CB | Not started or not running: to do, draft, locked, paused, not read, quiet, or the server is off |
 | `●` | Black circle, U+25CF | Started, open or active. On a story, no agent is working on it now, for example because its window was closed or it is at its usage limit |
 | `✓` | Check mark, U+2713 | Done, passed or acked |
 | `✗` | Ballot X, U+2717 | Blocked, failed or an error |
 | `–` | En dash, U+2013 | Cancelled, skipped or archived |
-| `!` | Exclamation mark, U+0021 | A wave that waits for your check, or a warning in the logs |
+| `!` | Exclamation mark, U+0021 | A wave that waits for your check, or warnings in the server log |
 | `·` | Middle dot, U+00B7 | An item without a state, such as a link, a revision or a note |
 | `▸` `▾` | Right- and down-pointing small triangles, U+25B8 and U+25BE | A closed or an open row |
 
@@ -228,11 +228,11 @@ opencode = ["opencode", "--prompt", "{prompt}"]
 
 | Key | Does |
 | --- | --- |
-| `1` to `4` | Plans, messages, routines, logs |
+| `1` to `4` | Plans, messages, routines, stats |
 | `↑` `↓` `←` `→` or `hjkl` | Move, close and open |
 | `enter`, `E`, `C` | Open or close one, open all, close all. `enter` shows the details of a row with nothing to open |
 | `d` | Open the details of the selected row; `d` or `esc` closes them |
-| `f` | On plans: show open, done, archived or all. On logs: show all or only problems |
+| `f` | On plans: show open, done, archived or all. |
 | `s` | Start an agent on a story or a task, or on every story that is ready in a wave or plan |
 | `o` | Go to the story's tmux window |
 | `a` `p` `u` | On plans: activate, pause, unblock a story. `a` on a revision makes it final |
@@ -247,7 +247,9 @@ opencode = ["opencode", "--prompt", "{prompt}"]
 
 The header shows how many agents are active: those that called agenda in the last two minutes and are not at their usage limit.
 
-The logs show what the server does, such as every tool that an agent calls. They are kept next to the database, in `agenda.log`, whether the UI or `agenda serve` runs the server.
+The Stats tab counts plans, stories, tasks and checks by status, the stories finished lately, tool calls, agents, messages and routines. Press `d` on a row for more, such as tool calls by day, tool and agent. Tool calls are counted from the first start of a version with this tab.
+
+What the server does, such as every tool that an agent calls, is logged next to the database in `agenda.log`, whether the UI or `agenda serve` runs the server. The last row of the Stats tab shows the latest warnings and errors in it.
 
 ## Configuration
 

@@ -701,41 +701,79 @@ func TestChoosingTheTmuxSession(t *testing.T) {
 	h.hide("Session  ")
 }
 
-func TestLogs(t *testing.T) {
-	h := start(t, 100, 30)
+func TestStats(t *testing.T) {
+	h := start(t, 100, 40)
 	h.press("4")
-	h.see("Nothing logged yet", h.LogPath[:20])
+	h.see("Plans  0 · none yet", "Tool calls  0", "no recent problems", "Stats 1/10")
+
+	ctx := t.Context()
+	p := h.create(newPlan("Alpha", "one", "two", "three"))
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range []string{"bob", "ann"} {
+		must(h.Store.Seen(ctx, name))
+	}
+	for _, st := range p.Waves[0].Stories[:2] {
+		_, err := h.Store.ClaimStory(ctx, "bob", st.ID, false)
+		must(err)
+		if st.Title == "two" {
+			break // stays in progress
+		}
+		_, err = h.Store.UpdateTasks(ctx, "bob", st.ID, []core.TaskUpdate{{ID: st.Tasks[0].ID, Status: core.TaskDone}}, nil)
+		must(err)
+		_, err = h.Store.RecordChecks(ctx, "bob", st.ID, []core.CheckResult{{ID: st.Acceptance[0].ID, Passed: true, Evidence: "x"}})
+		must(err)
+		_, err = h.Store.CompleteStory(ctx, "bob", st.ID, "did it")
+		must(err)
+		_, err = h.Store.RecordChecks(ctx, "bob", st.ID, []core.CheckResult{{ID: st.PostSuccess[0].ID, Passed: true, Evidence: "x"}})
+		must(err)
+	}
+	must(h.Store.CountCall(ctx, "bob", "claim_story", false))
+	must(h.Store.CountCall(ctx, "bob", "claim_story", true))
+	h.refresh()
+	h.see("Plans  1 · 1 active", "1 of 3 done, 33%", "1 done · 1 in progress · 1 to do",
+		"2 passed · 4 pending", "1 today · 1 in 7 days · typically under 1m",
+		"Tool calls  2", "2 today · 2 in 7 days · 1 refused", "2 active · 1 holding stories")
+	h.wellFormed()
+
+	// Every row has details that fit.
+	for range h.lists[h.tab].rows {
+		h.press("d")
+		h.see("Details")
+		h.wellFormed()
+		h.press("d", "j")
+	}
+	h.press("g", "j", "j", "j", "j", "j", "d")
+	h.see("Counted since", "Last 14 days", "By tool", "claim_story", "By agent", "1 refused")
+	h.press("d")
+
+	// Archiving keeps what was finished and drops what never will be.
+	_, err := h.Store.SetPlanStatus(ctx, "bob", p.ID, core.PlanArchived)
+	must(err)
+	h.refresh()
+	h.see("1 of 1 done, 100%")
+}
+
+func TestStatsShowProblemsInTheLog(t *testing.T) {
+	h := start(t, 100, 40)
 	f, err := logfile.Open(h.LogPath)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer f.Close()
 	log := slog.New(slog.NewJSONHandler(f, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	log.Debug("tool called", "tool", "list_plans", "agent", "bob")
-	h.refresh()
-	h.see("tool called tool=list_plans agent=bob · debug")
-	h.press("f")
-	h.see("No problems")
+	log.Debug("tool called", "tool", "list_plans")
 	log.Warn("tool refused", "agent", "bob", "error", "evil\x1b[2J\nsecond line")
-	h.refresh()
-	h.see("tool refused", "error=evil second line", "warning", "Logs 1/1")
+	h.press("4", "G")
+	h.see("Server log · 1 warning")
+	h.press("d")
+	h.see("tool refused", "error=evil second line")
 	h.hide("list_plans")
-	h.press("f")
-	h.see("Logs 1/2")
 	h.wellFormed()
-
-	// The top follows what is new, but not under a selection or a dialog.
-	log.Info("third")
-	h.refresh()
-	h.see("Logs 1/3")
-	h.press("j", "d")
-	h.see("Details", "second line")
-	h.wellFormed()
-	log.Info("fourth")
-	h.refresh()
-	h.see("second line")
-	h.press("esc")
-	h.see("Logs 3/4")
 }
 
 func TestSaysWhyTheServerIsOff(t *testing.T) {
@@ -750,7 +788,7 @@ func TestTabsFitNextToTheAddress(t *testing.T) {
 	h := start(t, 80, 24)
 	h.Addr = "127.0.0.1:7777"
 	h.data.server = true
-	h.see("4 Logs", "● 127.0.0.1:7777")
+	h.see("4 Stats", "● 127.0.0.1:7777")
 	for range 12 { // a longer count needs the room
 		n := newPlan("Alpha", "one")
 		n.Activate = false
@@ -758,7 +796,7 @@ func TestTabsFitNextToTheAddress(t *testing.T) {
 	}
 	h.refresh()
 	h.data.server = true
-	h.see("Plans (12)", "4 Logs")
+	h.see("Plans (12)", "4 Stats")
 	h.wellFormed()
 }
 
@@ -777,7 +815,7 @@ func TestHeaderCountsActiveAgents(t *testing.T) {
 	h.data.server = true
 	h.see("2 agents active ● 127.0.0.1:7777")
 	h.Update(tea.WindowSizeMsg{Width: 70, Height: 24})
-	h.see("4 Logs", "2 agents active ●")
+	h.see("4 Stats", "2 agents active ●")
 	h.hide("● 127.0.0.1:7777")
 	h.wellFormed()
 
