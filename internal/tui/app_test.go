@@ -5,6 +5,7 @@ import (
 	"image/color"
 	"log/slog"
 	"math"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -493,6 +494,46 @@ func TestStartingAgentsFromTheTree(t *testing.T) {
 	h.see("Opens 2 windows", dir)
 	h.press("ctrl+s")
 	h.see("started 1 of 2, then", "launch.max")
+}
+
+func TestChoosingTheTmuxSession(t *testing.T) {
+	h := start(t, 120, 30)
+	dir := t.TempDir()
+	t.Setenv("FAKE_TMUX", dir)
+	t.Setenv("TMUX", dir+",1,0")
+	t.Setenv("TMUX_PANE", "%own")
+	command, err := filepath.Abs("../launch/testdata/tmux")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.Launch = launch.New(h.Store, config.Launch{Agent: "one", Max: 2, Tmux: command,
+		Agents: map[string][]string{"one": {"true", "{prompt}"}}})
+	plan := h.create(newPlan("Alpha", "first", "second"))
+	if err := h.Store.SetPlanFolder(t.Context(), plan.ID, dir); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
+	h.press("j", "right", "j", "s")
+	h.see("Session  this one")
+	h.press("tab", "tab", "x", "ctrl+s")
+	h.see("the session is") // the form stays open
+	h.press("down")
+	h.see("Session  this one")
+	h.press("down")
+	h.see("Session  plan-1")
+	h.wellFormed()
+	h.press("ctrl+s")
+	h.see("Started an agent")
+	calls, err := os.ReadFile(filepath.Join(dir, "calls"))
+	if err != nil || !strings.Contains(string(calls), "-s plan-1") {
+		t.Errorf("not in the plan's session: %v\n%s", err, calls)
+	}
+
+	// Outside tmux there is nothing to choose.
+	t.Setenv("TMUX", "")
+	h.press("k", "s")
+	h.see("Agent    one")
+	h.hide("Session  ")
 }
 
 func TestLogs(t *testing.T) {

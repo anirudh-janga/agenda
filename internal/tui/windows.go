@@ -89,19 +89,33 @@ func (a *app) startForm(selected string) tea.Cmd {
 	if len(targets) > 1 {
 		hint = fmt.Sprintf("Opens %d windows; agents separated by commas take turns. %s", len(targets), hint)
 	}
-	var cmd tea.Cmd
-	a.form, cmd = newForm(title, hint,
+	const here = "this one"
+	inTmux, own := launch.InTmux(), launch.SessionName(plan.ID)
+	f := newForm(title, hint,
 		func(fields []string, extra string) tea.Cmd {
 			notice := "Started an agent in a new window"
 			if len(targets) > 1 {
 				notice = fmt.Sprintf("Started %d agents in new windows", len(targets))
 			}
+			session := here
+			if inTmux {
+				session = strings.TrimSpace(fields[2])
+			}
 			return a.do(notice, func() error {
+				if session != here && session != own {
+					return fmt.Errorf("the session is %q or %q, not %q", here, own, session)
+				}
 				_, err := a.Launch.Start(a.ctx, launch.Request{Actor: core.User, Targets: targets,
-					Agents: strings.Split(fields[0], ","), Folder: strings.TrimSpace(fields[1]), Extra: extra})
+					Agents: strings.Split(fields[0], ","), Folder: strings.TrimSpace(fields[1]), Extra: extra,
+					OwnSession: session == own})
 				return err
 			})
-		}).choice("Agent", agent, names).field("Folder", plan.Folder).openAt(0)
+		}).choice("Agent", agent, names).field("Folder", plan.Folder)
+	if inTmux { // elsewhere there is only the plan's session
+		f.choice("Session", here, []string{here, own})
+	}
+	var cmd tea.Cmd
+	a.form, cmd = f.openAt(0)
 	a.form.body.Placeholder = "Anything else the agent should know"
 	return cmd
 }

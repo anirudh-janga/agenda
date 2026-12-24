@@ -36,13 +36,14 @@ var (
 	errDuplicate = errors.New("the tmux session already exists")
 )
 
-// InTmux reports whether agenda runs in tmux. Agents then get windows in the
-// same session.
+// InTmux reports whether agenda runs in tmux. Agents can then get windows in
+// the same session.
 func InTmux() bool { return os.Getenv("TMUX") != "" }
 
-// SessionName is the session that holds the windows of a plan when agenda does
-// not run in tmux. It does not start with "agenda": tmux also finds sessions by
-// the start of their name, and people call their own session that.
+// SessionName is the session that holds the windows of a plan when they do not
+// go into the one that agenda runs in. It does not start with "agenda": tmux
+// also finds sessions by the start of their name, and people call their own
+// session that.
 func SessionName(planID int64) string { return fmt.Sprintf("plan-%d", planID) }
 
 // run calls tmux. Without a socket, tmux picks the server: the one that agenda
@@ -83,9 +84,9 @@ func (t tmux) run(ctx context.Context, socket string, args ...string) (string, e
 }
 
 // open runs command in a new window and fills in where w ended up. The window
-// goes into the session that agenda runs in, or else into the named one, which
-// is created if needed. It does not take the focus from what the
-// person is doing.
+// goes into the named session, which is created if needed. Without a name, it
+// goes into the session that agenda runs in. It does not take the focus from
+// what the person is doing.
 func (t tmux) open(ctx context.Context, session string, w *core.Window, folder string, command []string) error {
 	// With several arguments, tmux runs the command without a shell.
 	rest := append([]string{"-P", "-F", openedFormat, "-n", windowName(w.Label), "-c", literal(folder), "--"}, command...)
@@ -94,7 +95,7 @@ func (t tmux) open(ctx context.Context, session string, w *core.Window, folder s
 	}
 	var out string
 	var err error
-	if InTmux() {
+	if session == "" {
 		var current string
 		if current, err = t.current(ctx); err == nil {
 			out, err = addTo(current)

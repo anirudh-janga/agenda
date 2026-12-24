@@ -60,7 +60,8 @@ Commands:
                 Open a tmux window with an agent for each story that is ready
                 in the plan or wave, for the story, or for only the task
                 [-with claude|agy|codex] [-folder DIR]; several agents
-                separated by commas take turns
+                separated by commas take turns. Inside tmux, windows open in
+                the same session, or with -own-session in the plan's own
   agents        List the agents that can be started
   backup FILE   Copy the database to a new file, even while the server runs
   init          Write a config file and register the MCP server in user scope
@@ -245,6 +246,7 @@ func start(ctx context.Context, configPath string, args []string, out io.Writer)
 	flags := flag.NewFlagSet("agenda start", flag.ContinueOnError)
 	with := flags.String("with", "", "agent to start: claude, agy or codex, or several separated by commas to take turns")
 	folder := flags.String("folder", "", "folder to work in; by default the plan's, or else this one")
+	own := flags.Bool("own-session", false, "inside tmux, use the plan's own session instead of this one")
 	type item struct {
 		kind launch.Kind
 		id   int64
@@ -286,7 +288,7 @@ func start(ctx context.Context, configPath string, args []string, out io.Writer)
 	if err != nil {
 		return err
 	}
-	r := launch.Request{Actor: core.User, Agents: strings.Split(*with, ","), Folder: *folder, Fallback: "."}
+	r := launch.Request{Actor: core.User, Agents: strings.Split(*with, ","), Folder: *folder, Fallback: ".", OwnSession: *own}
 	for _, it := range items {
 		targets, err := launch.Targets(plans, it.kind, it.id)
 		if err != nil {
@@ -297,8 +299,8 @@ func start(ctx context.Context, configPath string, args []string, out io.Writer)
 	windows, err := launch.New(store, c.Launch).Start(ctx, r)
 	for _, w := range windows {
 		where := "a new window"
-		if !launch.InTmux() {
-			where = "tmux session " + launch.SessionName(w.PlanID)
+		if session := r.Session(w.PlanID); session != "" {
+			where = "tmux session " + session
 		}
 		fmt.Fprintf(out, "Started %s on story %d in %s\n", w.Agent, w.StoryID, where)
 	}

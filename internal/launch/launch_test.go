@@ -266,6 +266,24 @@ func TestInTmuxAgentsJoinTheSession(t *testing.T) {
 	}
 }
 
+func TestInTmuxThePlanCanHaveItsOwnSession(t *testing.T) {
+	f := setup(t, "first", "second")
+	t.Setenv("TMUX", f.dir+",1,0")
+	t.Setenv("TMUX_PANE", "%own")
+	if _, err := f.Start(t.Context(), Request{Actor: core.User, Targets: f.targets(Plan, f.plan.ID), Folder: f.dir, OwnSession: true}); err != nil {
+		t.Fatal(err)
+	}
+	calls := f.calls()
+	for _, want := range []string{"-s plan-1", "new-window -d -t =plan-1:"} {
+		if !strings.Contains(calls, want) {
+			t.Errorf("tmux was not called with %q:\n%s", want, calls)
+		}
+	}
+	if strings.Contains(calls, "$own") {
+		t.Errorf("a window went to the session of agenda:\n%s", calls)
+	}
+}
+
 func TestShowSwitchesOrAttaches(t *testing.T) {
 	f := setup(t, "first")
 	w, err := f.start(0, "")

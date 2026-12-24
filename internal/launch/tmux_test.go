@@ -103,22 +103,29 @@ func TestRealTmux(t *testing.T) {
 	}
 	eventually("the text is submitted", func() bool { return strings.Contains(screen(a), "got go on;") })
 
-	// From inside, the session's name does not matter.
+	// From inside, a window goes to the same session unless another is named.
 	t.Setenv("TMUX", a.Session+",1,0")
 	t.Setenv("TMUX_PANE", pane(a))
 	c := &core.Window{Agent: "agy-3", Label: "three"}
-	if err := tm.open(t.Context(), "plan-9", c, folder, []string{"sleep", "60"}); err != nil {
+	if err := tm.open(t.Context(), "", c, folder, []string{"sleep", "60"}); err != nil {
 		t.Fatal(err)
 	}
 	if got := names(); !strings.Contains(got, "plan-1 three 0") {
 		t.Errorf("the window is not in the session of agenda, behind the others: %q", got)
+	}
+	d := &core.Window{Agent: "claude-4", Label: "four"}
+	if err := tm.open(t.Context(), "plan-9", d, folder, []string{"sleep", "60"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := names(); d.Session != a.Session || !strings.Contains(got, "plan-9 four 1") {
+		t.Errorf("the window is not in a session of its own on the same server: %+v, %q", d, got)
 	}
 
 	live, err := tm.panes(t.Context(), a.Session)
 	if err != nil || !live[a.Block] || !live[b.Block] {
 		t.Errorf("live: %v, %v", live, err)
 	}
-	for _, w := range []*core.Window{a, b, c} {
+	for _, w := range []*core.Window{a, b, c, d} {
 		if _, err := tm.run(t.Context(), w.Session, "kill-pane", "-t", pane(w)); err != nil {
 			t.Fatal(err)
 		}
