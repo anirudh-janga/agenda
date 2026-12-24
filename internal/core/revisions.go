@@ -135,9 +135,7 @@ func (s *Store) ProposeRevision(ctx context.Context, actor string, planID int64,
 		}
 		return planID, errors.Join(
 			s.touchPlan(tx, planID),
-			s.log(tx, planID, 0, actor, "revision_proposed", fmt.Sprintf("Proposed revision %d", r.Number)),
-			s.notifyUser(tx, actor, planID, fmt.Sprintf("Plan %d has a new revision %d", planID, r.Number),
-				fmt.Sprintf("%s on %q:\n%s", author, p.Title, n.Summary)))
+			s.log(tx, planID, 0, actor, "revision_proposed", fmt.Sprintf("Proposed revision %d", r.Number)))
 	})
 }
 
@@ -231,24 +229,15 @@ func (s *Store) FinalizePlan(ctx context.Context, actor string, planID int64, f 
 		return planID, errors.Join(
 			s.touchPlan(tx, planID),
 			s.log(tx, planID, 0, actor, "plan_finalized", fmt.Sprintf("Made revision %d final", r.Number)),
-			s.notifyUser(tx, actor, planID, subject, body+"\n\nNothing can be claimed until the plan is activated."),
 			s.notifyOthers(tx, actor, planID, subject, body, people))
 	})
-}
-
-// notifyUser tells the person, unless they did it themselves.
-func (s *Store) notifyUser(tx *sql.Tx, actor string, planID int64, subject, body string) error {
-	if actor == User {
-		return nil
-	}
-	return s.notify(tx, planID, 0, subject, body, User)
 }
 
 // notifyOthers tells the agents among names, except the actor.
 func (s *Store) notifyOthers(tx *sql.Tx, actor string, planID int64, subject, body string, names []string) error {
 	var to []string
 	for _, name := range names {
-		if name != actor && name != User {
+		if name != actor {
 			to = append(to, name)
 		}
 	}

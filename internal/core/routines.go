@@ -12,7 +12,7 @@ import (
 	"github.com/robfig/cron/v3"
 )
 
-// Routine sends a prompt to an inbox on a schedule. Agents pick it up in their
+// Routine sends a prompt to an agent on a schedule. Agents pick it up in their
 // normal loop; agenda does not start them.
 type Routine struct {
 	ID        int64     `json:"id"`
@@ -48,7 +48,7 @@ type NewRoutine struct {
 	Name     string `json:"name" jsonschema:"short, unique name"`
 	Schedule string `json:"schedule" jsonschema:"five-field cron expression (minute hour day month weekday) such as '0 9 * * 1-5', or @daily, @hourly, @weekly, @every 2h"`
 	Timezone string `json:"timezone,omitempty" jsonschema:"IANA name such as Europe/Paris; defaults to the configured zone"`
-	To       string `json:"to" jsonschema:"the agent that should do it, or 'user' to remind the person"`
+	To       string `json:"to" jsonschema:"the agent that should do it"`
 	Prompt   string `json:"prompt" jsonschema:"what to do each time; it must stand alone, because the agent may remember nothing"`
 }
 
@@ -90,8 +90,8 @@ func (r *Routine) validate() error {
 		required("to", &r.Recipient), required("prompt", &r.Prompt)); err != nil {
 		return err
 	}
-	if r.Recipient == Everyone || r.Recipient == System || !agentName.MatchString(r.Recipient) {
-		return fmt.Errorf("to: a routine goes to one agent or to %q, not %q", User, r.Recipient)
+	if err := validateAgent(r.Recipient); err != nil {
+		return fmt.Errorf("to: a routine goes to one agent: %w", err)
 	}
 	return nil
 }
@@ -175,6 +175,9 @@ func (s *Store) DeleteRoutine(ctx context.Context, id int64) error {
 func (s *Store) RunRoutine(ctx context.Context, id int64) (r *Routine, err error) {
 	err = s.write(ctx, func(tx *sql.Tx) error {
 		if r, err = loadRoutine(tx, id); err != nil {
+			return err
+		}
+		if err := r.validate(); err != nil { // reminders to the person were possible once
 			return err
 		}
 		if err := s.fire(tx, r, s.now(), r.Prompt); err != nil {

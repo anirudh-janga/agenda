@@ -209,16 +209,15 @@ func TestSyncFollowsTheStoryAndTheWindow(t *testing.T) {
 	}
 	f.sync()
 	f.sync()
-	in, err := f.store.Inbox(t.Context(), core.User, 0)
-	if err != nil || len(in) != 1 || in[0].Subject != "Story 1 lost its agent" {
-		t.Errorf("unexpected messages %+v, %v", in, err)
+	if !f.story(0).AgentGone {
+		t.Error("the story does not say that its agent is gone")
 	}
 	// Another agent can pick it up.
 	b, err := f.start(0, "codex")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b.Block == w.Block || f.story(0).Assignee != "codex-1" {
+	if b.Block == w.Block || f.story(0).Assignee != "codex-1" || f.story(0).AgentGone {
 		t.Errorf("window %+v, story held by %s", b, f.story(0).Assignee)
 	}
 }
