@@ -9,7 +9,7 @@ Someone else will carry this plan out: perhaps a smaller model, perhaps months f
 
 ## Before writing
 
-1. Call `list_plans`. If a plan for this goal exists, extend it (see agenda-wave) rather than starting another.
+1. Call `list_plans`. If a plan for this goal exists, extend it (see agenda-wave) rather than starting another. To critique or improve one that is still a draft, use agenda-review: never write a second plan as its next version.
 2. Learn what you need: read the code, the tests, the build and deploy setup, the constraints. Do not plan from guesses.
 3. Ask the person only what you cannot find out and what would change the plan.
 
@@ -40,6 +40,10 @@ A story is one sitting of work for one agent, with one outcome.
 Read each story as a stranger who sees only that story and the plan's context. If you would have to ask something, answer it in the text.
 
 Then call `create_plan` once with the whole tree. Leave `activate` out, so it stays a draft, and tell the person it is ready to review. They can activate it in the terminal UI, or you can with `set_plan_status` once they agree. Set `activate` to true only if they asked you to start right away.
+
+## Second opinions
+
+The person may have other agents review the draft. They add revisions to the same plan, and one becomes final. See agenda-review.
 
 ## Later
 

@@ -60,14 +60,17 @@ func addTools(s *mcp.Server, o Options) {
 
 // outline is a plan without the long texts, to save the reader's context.
 type outline struct {
-	ID       int64         `json:"id"`
-	Title    string        `json:"title"`
-	Goal     string        `json:"goal"`
-	Context  string        `json:"context,omitempty"`
-	Kind     string        `json:"kind"`
-	Status   string        `json:"status"`
-	Progress string        `json:"progress"`
-	Waves    []waveOutline `json:"waves,omitempty"`
+	ID       int64  `json:"id"`
+	Title    string `json:"title"`
+	Goal     string `json:"goal"`
+	Context  string `json:"context,omitempty"`
+	Kind     string `json:"kind"`
+	Status   string `json:"status"`
+	Progress string `json:"progress"`
+	// Review is empty for a plan that was never revised.
+	Review    string           `json:"review,omitempty"`
+	Revisions []*core.Revision `json:"revisions,omitempty"`
+	Waves     []waveOutline    `json:"waves,omitempty"`
 }
 
 type waveOutline struct {
@@ -89,13 +92,19 @@ type storyOutline struct {
 
 func summarize(p *core.Plan) outline {
 	closed, total := p.Progress()
-	return outline{ID: p.ID, Title: p.Title, Goal: p.Goal, Kind: p.Kind, Status: p.Status,
+	o := outline{ID: p.ID, Title: p.Title, Goal: p.Goal, Kind: p.Kind, Status: p.Status,
 		Progress: fmt.Sprintf("%d of %d stories finished", closed, total)}
+	if final := p.Final(); final != nil {
+		o.Review = fmt.Sprintf("final since revision %d", final.Number)
+	} else if p.UnderReview() {
+		o.Review = fmt.Sprintf("under review, latest revision %d", len(p.Revisions))
+	}
+	return o
 }
 
 func outlinePlan(p *core.Plan) outline {
 	o := summarize(p)
-	o.Context = p.Context
+	o.Context, o.Revisions = p.Context, p.Revisions
 	for _, w := range p.Waves {
 		wo := waveOutline{ID: w.ID, Title: w.Title, Goal: w.Goal, State: p.State(w), Stories: []storyOutline{}}
 		for _, st := range w.Stories {
@@ -111,6 +120,34 @@ func outlined(p *core.Plan, err error) (any, error) {
 		return nil, err
 	}
 	return outlinePlan(p), nil
+}
+
+// reviewed answers a change to a review. The agent knows the plan already.
+func reviewed(p *core.Plan, err error) (any, error) {
+	if err != nil {
+		return nil, err
+	}
+	o := summarize(p)
+	o.Revisions = p.Revisions
+	return o, nil
+}
+
+type proposeIn struct {
+	caller
+	PlanID int64 `json:"plan_id"`
+	core.NewRevision
+}
+
+type revisionIn struct {
+	caller
+	PlanID int64 `json:"plan_id"`
+	Number int   `json:"number" jsonschema:"1 is the original plan"`
+}
+
+type finalizeIn struct {
+	caller
+	PlanID int64 `json:"plan_id"`
+	core.FinalRevision
 }
 
 type createPlanIn struct {
@@ -159,9 +196,24 @@ type storyIn struct {
 
 func addPlanTools(s *mcp.Server, store *core.Store, log *slog.Logger) {
 	add(s, store, log, false, "create_plan",
-		"Create a whole plan at once: ordered waves of stories, each with a goal, details, acceptance criteria, post-success checks and tasks. Any model may carry out a story later with no memory of this conversation, so put everything it needs in the story's details and the plan's context.",
+		"Create a whole plan at once: ordered waves of stories, each with a goal, details, acceptance criteria, post-success checks and tasks. Any model may carry out a story later with no memory of this conversation, so put everything it needs in the story's details and the plan's context. To critique or improve an existing draft, use propose_revision instead of creating another plan.",
 		func(ctx context.Context, agent string, in createPlanIn) (any, error) {
 			return outlined(store.CreatePlan(ctx, agent, in.NewPlan))
+		})
+	add(s, store, log, false, "propose_revision",
+		"Critique a draft plan, usually with an improved version of the whole plan. It is kept next to the other revisions of the same plan, so several agents can do this at once. The draft itself does not change until one revision is made final.",
+		func(ctx context.Context, agent string, in proposeIn) (any, error) {
+			return reviewed(store.ProposeRevision(ctx, agent, in.PlanID, in.NewRevision))
+		})
+	add(s, store, log, true, "get_revision",
+		"Show one revision of a plan in full, every story included, as it was when it was proposed. Number 1 is the original. get_plan lists the revisions.",
+		func(ctx context.Context, _ string, in revisionIn) (any, error) {
+			return store.Revision(ctx, in.PlanID, in.Number)
+		})
+	add(s, store, log, false, "finalize_plan",
+		"Settle the review of a draft, only when the person asked you to: adopt one revision as it is, or give a merged plan. It replaces the draft and freezes the plan: no more revisions, only edits to the final version. Story IDs change. The plan still has to be activated.",
+		func(ctx context.Context, agent string, in finalizeIn) (any, error) {
+			return outlined(store.FinalizePlan(ctx, agent, in.PlanID, in.FinalRevision))
 		})
 	add(s, store, log, false, "add_waves",
 		"Append waves to an existing plan. A finished plan becomes active again.",

@@ -496,6 +496,43 @@ func TestStartingAgentsFromTheTree(t *testing.T) {
 	h.see("started 1 of 2, then", "launch.max")
 }
 
+func TestAdoptingARevision(t *testing.T) {
+	h := start(t, 120, 40)
+	h.create(newPlan("Working", "zero"))
+	draft := newPlan("Alpha", "first")
+	draft.Activate = false
+	plan := h.create(draft)
+	better := newPlan("Better", "second", "third")
+	better.Activate = false
+	if _, err := h.Store.ProposeRevision(t.Context(), "critic", plan.ID, core.NewRevision{Summary: "Too thin", Plan: &better}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.Store.ProposeRevision(t.Context(), "skeptic", plan.ID, core.NewRevision{Summary: "Not convinced"}); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
+	h.see("under review", "3 revisions")
+	h.press("k", "k", "k", "k", "a")
+	h.see("is under review")
+	h.press("right", "j", "j", "j")
+	h.see("Revision 1", "critic", "Too thin", "critique only")
+	h.press("a")
+	h.see("only a critique")
+	h.press("k", "d")
+	h.see("Critique and changes", "Wave 1. Wave of Better", "third")
+	h.wellFormed()
+	h.press("d", "s")
+	h.see("Agents work on the final plan")
+	h.press("a")
+	h.see("Make revision 2 of Alpha final")
+	h.wellFormed()
+	h.press("ctrl+s")
+	h.see("Revision 2 is now the final plan", "Better", "Revision 4", "0 of 2 stories")
+	h.hide("under review")
+	h.press("a")
+	h.see("final already")
+}
+
 func TestChoosingTheTmuxSession(t *testing.T) {
 	h := start(t, 120, 30)
 	dir := t.TempDir()

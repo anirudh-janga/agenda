@@ -34,7 +34,9 @@ If you cannot go on, use block_story and say what you need. With nothing to clai
 
 Messages titled "Routine: ..." are recurring work. Do what they say, then ack with a note on the result.
 
-To plan, use create_plan with the whole tree. Write each story for a capable worker who knows nothing about this conversation.`
+To plan, use create_plan with the whole tree. Write each story for a capable worker who knows nothing about this conversation.
+
+To critique or improve a draft, use propose_revision on that plan. Never create a second plan as its next version. Only when the person asks, settle the review with finalize_plan.`
 
 // agentHeader carries the caller's name from the URL to the tools.
 const agentHeader = "X-Agenda-Agent"

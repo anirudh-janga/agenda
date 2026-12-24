@@ -299,6 +299,9 @@ func (s *Store) CancelStory(ctx context.Context, actor string, storyID int64, re
 		return nil, err
 	}
 	return s.changeStory(ctx, storyID, func(tx *sql.Tx, b *Brief) error {
+		if err := refuseUnderReview(tx, b.PlanID); err != nil {
+			return err
+		}
 		if err := s.notifyHolder(tx, actor, b, "cancelled", reason); err != nil {
 			return err
 		}
@@ -356,6 +359,9 @@ func (s *Store) EditStory(ctx context.Context, actor string, storyID int64, e St
 		return nil, errors.New("nothing to change")
 	}
 	return s.changeStory(ctx, storyID, func(tx *sql.Tx, b *Brief) error {
+		if err := refuseUnderReview(tx, b.PlanID); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(`UPDATE stories SET title = COALESCE(?, title), goal = COALESCE(?, goal),
 			details = COALESCE(?, details) WHERE id = ?`, e.Title, e.Goal, e.Details, storyID); err != nil {
 			return err

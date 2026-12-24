@@ -137,6 +137,25 @@ func TestStoryOverHTTP(t *testing.T) {
 	}
 }
 
+func TestReviewOverHTTP(t *testing.T) {
+	srv := serve(t, "")
+	ann, bob := connect(t, srv.URL+"/mcp?agent=ann"), connect(t, srv.URL+"/mcp?agent=bob")
+	ann.ok("create_plan", object{"title": "Queue", "goal": "g", "waves": []object{{"title": "One", "stories": []object{{
+		"title": "First", "goal": "g", "details": "d", "acceptance_criteria": []string{"a"}, "post_success_checks": []string{"p"}}}}}})
+	plan := bob.ok("get_revision", object{"plan_id": 1, "number": 1})["plan"].(object)
+	plan["title"] = "Better queue" // what is read can be sent back
+	out := bob.ok("propose_revision", object{"plan_id": 1, "summary": "The title was vague", "plan": plan})
+	if out["review"] != "under review, latest revision 2" || len(out["revisions"].([]any)) != 2 || out["title"] != "Queue" {
+		t.Errorf("unexpected answer %v", out)
+	}
+	ann.refused("set_plan_status", object{"plan_id": 1, "status": "active"}, "under review")
+	ann.refused("finalize_plan", object{"plan_id": 1, "latest_revision": 1, "adopt_revision": 1}, "get_revision")
+	if out := ann.ok("finalize_plan", object{"plan_id": 1, "latest_revision": 2, "adopt_revision": 2}); out["review"] != "final since revision 3" || out["title"] != "Better queue" {
+		t.Errorf("unexpected answer %v", out)
+	}
+	bob.refused("propose_revision", object{"plan_id": 1, "summary": "One more"}, "is final")
+}
+
 func TestMessagesOverHTTP(t *testing.T) {
 	srv := serve(t, "")
 	ann, bob := connect(t, srv.URL+"/mcp?agent=ann"), connect(t, srv.URL+"/mcp?agent=bob")
