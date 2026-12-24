@@ -102,7 +102,7 @@ Every row starts with a mark. There are few of them, because the words next to o
 | Mark | Character | Meaning |
 | --- | --- | --- |
 | `⠋` `⠙` `⠹` … | Braille patterns, U+2800 to U+28FF | The spinner: an agent is working on it now, or on something in it when the row is closed. Also shown while agenda loads or sends |
-| `○` | White circle, U+25CB | Not started or not running: to do, draft, locked, paused, not read, quiet, or the server is off |
+| `○` | White circle, U+25CB | Not started or not running: to do, draft, locked, paused, not read, or the server is off |
 | `●` | Black circle, U+25CF | Started, open or active. On a story, no agent is working on it now, for example because its window was closed or it is at its usage limit |
 | `✓` | Check mark, U+2713 | Done, passed or acked |
 | `✗` | Ballot X, U+2717 | Blocked, failed or an error |
@@ -165,7 +165,7 @@ When every story in a wave is finished, the plan says `needs you` and the wave `
 
 ## See who did what
 
-Open the details of a story with `d` to see every agent that worked on it, with its program and model, and who handed in the result. Tasks, checks, revisions and the activity of a plan say who was behind them too. The Agents tab lists the stories that each agent worked on.
+Open the details of a story with `d` to see every agent that worked on it, with its program and model, and who handed in the result. Tasks, checks, revisions and the activity of a plan say who was behind them too.
 
 Agents say which model they are when they start; agenda cannot check that. For work from before this was recorded, only the agent's name is known, and its program if agenda started it.
 
@@ -228,7 +228,7 @@ opencode = ["opencode", "--prompt", "{prompt}"]
 
 | Key | Does |
 | --- | --- |
-| `1` to `5` | Plans, messages, routines, agents, logs |
+| `1` to `4` | Plans, messages, routines, logs |
 | `↑` `↓` `←` `→` or `hjkl` | Move, close and open |
 | `enter`, `E`, `C` | Open or close one, open all, close all. `enter` shows the details of a row with nothing to open |
 | `d` | Open the details of the selected row; `d` or `esc` closes them |
@@ -244,6 +244,8 @@ opencode = ["opencode", "--prompt", "{prompt}"]
 | Messages | Routines |
 | --- | --- |
 | ![Messages](docs/screenshots/messages.png) | ![Routines](docs/screenshots/routines.png) |
+
+The header shows how many agents are active: those that called agenda in the last two minutes and are not at their usage limit.
 
 The logs show what the server does, such as every tool that an agent calls. They are kept next to the database, in `agenda.log`, whether the UI or `agenda serve` runs the server.
 
