@@ -53,7 +53,9 @@ agenda has the address serves; a UI that finds it taken waits to take over.
    agent tool or by you in the TUI.
 6. **Messages are per recipient and need an ack.** A broadcast becomes one row
    per agent, so every row shows sent, read or acked. An unacked message keeps
-   coming back, so a crashed agent does not lose work.
+   coming back, so a crashed agent does not lose work. Messages are only between
+   agents, whatever program each runs in. What needs you is state of the plan and
+   shows there: drafts, blocked stories, lost agents and human checks.
 7. **Routines are messages on a timer.** When one is due, agenda sends its
    prompt to an agent's inbox. The agent's normal loop picks it up. agenda does
    not start agent processes itself.
@@ -136,7 +138,7 @@ agenda has the address serves; a UI that finds it taken waits to take over.
 ### 3.2 Messages and agents
 **Goal:** follow the conversation and take part in it.
 - Accept: message list with sent, read and acked state
-- Accept: compose, reply and ack as `user`
+- Accept: messages can be read but not written; what needs you is counted on Plans
 - Accept: agents list with last-seen time and current story
 - Accept: activate or pause a plan from the tree
 - Post-success: send from the TUI, ack over MCP, see the ack

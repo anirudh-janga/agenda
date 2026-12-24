@@ -30,7 +30,7 @@ To work, repeat:
 3. Do the work. Keep tasks current with update_tasks, and use add_note for decisions and lessons the next agent needs.
 4. record_checks with real evidence for every acceptance criterion, then complete_story.
 5. Test the result in the real world and record the post-success checks. The story is done when they pass.
-If you cannot go on, use block_story and say what you need. With nothing to claim, call check_inbox with wait_seconds.
+If you cannot go on, use block_story and say what you need. Messages are only between agents, so this is also how you reach the person. With nothing to claim, call check_inbox with wait_seconds.
 
 Messages titled "Routine: ..." are recurring work. Do what they say, then ack with a note on the result.
 

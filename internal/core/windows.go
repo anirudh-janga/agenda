@@ -99,7 +99,7 @@ func (s *Store) WindowFailed(ctx context.Context, w *Window, cause error) error 
 }
 
 // WindowClosed records that a window is gone. If its story still needed the
-// agent, the person is told.
+// agent, the story then says so with AgentGone.
 func (s *Store) WindowClosed(ctx context.Context, w *Window) error {
 	return s.write(ctx, func(tx *sql.Tx) error {
 		res, err := tx.Exec("UPDATE windows SET closed_at = ? WHERE id = ? AND closed_at IS NULL", s.now().UnixMilli(), w.ID)
@@ -109,19 +109,7 @@ func (s *Store) WindowClosed(ctx context.Context, w *Window) error {
 		if n, err := res.RowsAffected(); n == 0 || err != nil {
 			return err // another process noticed first
 		}
-		b, _, err := loadBrief(tx, w.StoryID)
-		if err != nil {
-			return err
-		}
-		if err := s.log(tx, w.PlanID, w.StoryID, System, "window_closed", "The window of "+w.Agent+" was closed"); err != nil {
-			return err
-		}
-		if b.Story.Assignee != w.Agent || b.Story.Closed() || b.Story.Status == StoryBlocked {
-			return nil
-		}
-		return s.notify(tx, w.PlanID, w.StoryID, fmt.Sprintf("Story %d lost its agent", w.StoryID),
-			fmt.Sprintf("The window of %s was closed while %q was %s. Start the story again to go on.",
-				w.Agent, b.Story.Title, b.Story.Status), User)
+		return s.log(tx, w.PlanID, w.StoryID, System, "window_closed", "The window of "+w.Agent+" was closed")
 	})
 }
 
