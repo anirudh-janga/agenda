@@ -3,6 +3,7 @@ package tui
 import (
 	"fmt"
 	"maps"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -17,9 +18,11 @@ const (
 	waveKey  = 'w'
 	storyKey = 's'
 	taskKey  = 't'
+	humanKey = 'h' // with a path for its parts and steps: "h7/setup/0"
 
 	// Rows inside a revision add a path to its key: "r7/critique", "r7/0" for
-	// its first wave and "r7/0/2" for the third story of that.
+	// its first wave, "r7/0/2" for the third story of that and "r7/0/human/1"
+	// for its second human check.
 	revisionKey = 'r'
 )
 
@@ -57,7 +60,7 @@ func newPlans() *plans { return &plans{open: map[string]bool{}} }
 
 func (p *plans) name() string { return "Plans" }
 func (p *plans) hints() string {
-	return "s start  o window  a activate  p pause  u unblock  f show: " + planFilters[p.filter].name
+	return "s start  o window  a activate  p pause  u unblock  v check  f show: " + planFilters[p.filter].name
 }
 
 func (p *plans) empty(a *app) string {
@@ -72,6 +75,9 @@ func (a *app) isOpen(key string) bool {
 	p := a.screens[0].(*plans)
 	if open, ok := p.open[key]; ok {
 		return open
+	}
+	if isPart(key) {
+		return true // opening a human check shows all of its steps
 	}
 	kind, id := parseKey(key)
 	if kind != planKey {
@@ -95,7 +101,7 @@ func (p *plans) rows(a *app) []row {
 		key := makeKey(planKey, plan.ID)
 		rows = append(rows, row{key: key, branch: true,
 			mark: glyph(plan.Status), title: bold.Render(oneLine(plan.Title)),
-			facts: dots(state(plan.Status), bar(closed, total, 8), progress(closed, total), oneLine(plan.Kind), review(plan))})
+			facts: dots(state(plan.Status), bar(closed, total, 8), progress(closed, total), oneLine(plan.Kind), review(plan), waiting(plan))})
 		if !a.isOpen(key) {
 			continue
 		}
@@ -128,6 +134,13 @@ func (p *plans) rows(a *app) []row {
 						mark: glyph(t.Status), title: style.Render(oneLine(t.Title)),
 						facts: dots(state(t.Status), oneLine(t.Note))})
 				}
+			}
+			for _, c := range w.HumanChecks {
+				key := makeKey(humanKey, c.ID)
+				rows = append(rows, row{key: key, depth: 2, branch: true,
+					mark: glyph(c.Status), title: style.Render(oneLine(c.Title)),
+					facts: dots("human check", word(c.Status), oneLine(c.Note))})
+				rows = append(rows, a.stepRows(key, 3, &c.NewHumanCheck)...)
 			}
 		}
 		if !reviewing { // only history now, so after the work
@@ -163,6 +176,12 @@ func revisionRows(a *app, plan *core.Plan) []row {
 				rows = append(rows, row{key: fmt.Sprintf("%s/%d", key, j), depth: 3, mark: dim.Render("○"),
 					title: oneLine(st.Title), facts: dots(revisedTasks(&st), oneLine(st.Goal))})
 			}
+			for j, c := range w.HumanChecks {
+				key := fmt.Sprintf("%s/human/%d", key, j)
+				rows = append(rows, row{key: key, depth: 3, branch: true, mark: dim.Render("○"),
+					title: oneLine(c.Title), facts: dots("human check")})
+				rows = append(rows, a.stepRows(key, 4, &c)...)
+			}
 		}
 	}
 	return rows
@@ -188,6 +207,105 @@ func revisionPart(n *core.NewPlan, key string) (*core.NewWave, *core.NewStory) {
 		return w, nil
 	}
 	return w, &w.Stories[j]
+}
+
+// checkPart is one list of steps in a human check.
+type checkPart struct {
+	key   string
+	title string
+	steps []string
+}
+
+// checkParts returns the parts of a check that have steps.
+func checkParts(c *core.NewHumanCheck) []checkPart {
+	return slices.DeleteFunc([]checkPart{
+		{"setup", "Set up", c.Setup},
+		{"validate", "Validate", c.Steps},
+		{"confirm", "Confirm that", c.Confirm},
+		{"teardown", "Tear down", c.Teardown},
+	}, func(p checkPart) bool { return len(p.steps) == 0 })
+}
+
+// isPart reports whether a key names a part of a human check.
+func isPart(key string) bool {
+	switch key[strings.LastIndex(key, "/")+1:] {
+	case "setup", "validate", "confirm", "teardown":
+		return true
+	}
+	return false
+}
+
+// stepRows shows the parts and steps of the human check with this key, if it
+// is open.
+func (a *app) stepRows(key string, depth int, c *core.NewHumanCheck) []row {
+	if !a.isOpen(key) {
+		return nil
+	}
+	var rows []row
+	for _, part := range checkParts(c) {
+		key := key + "/" + part.key
+		rows = append(rows, row{key: key, depth: depth, branch: true, mark: cyan.Render("▪"),
+			title: part.title, facts: dots(count(len(part.steps), "step"))})
+		if !a.isOpen(key) {
+			continue
+		}
+		for i, s := range part.steps {
+			rows = append(rows, row{key: fmt.Sprintf("%s/%d", key, i), depth: depth + 1,
+				mark: dim.Render("·"), title: fmt.Sprintf("%d. %s", i+1, oneLine(s))})
+		}
+	}
+	return rows
+}
+
+// waiting says that a plan cannot go on without the person.
+func waiting(plan *core.Plan) string {
+	if w := plan.CurrentWave(); w != nil && plan.Status == core.PlanActive && plan.State(w) == core.WaveValidating {
+		return state(core.WaveValidating)
+	}
+	return ""
+}
+
+// findHumanCheck returns a human check with the plan and wave it is in.
+func (a *app) findHumanCheck(id int64) (*core.Plan, *core.Wave, *core.HumanCheck) {
+	for _, plan := range a.data.plans {
+		for _, w := range plan.Waves {
+			for _, c := range w.HumanChecks {
+				if c.ID == id {
+					return plan, w, c
+				}
+			}
+		}
+	}
+	return nil, nil, nil
+}
+
+// checkForm asks for the result of a human check.
+func (a *app) checkForm(selected string) tea.Cmd {
+	kind, id := parseKey(selected)
+	plan, w, c := a.findHumanCheck(id)
+	if kind != humanKey || c == nil {
+		return a.say("Open a wave and select one of its human checks to record the result.")
+	}
+	if plan.State(w) != core.WaveValidating {
+		return a.do("", func() error { // says why not
+			_, err := a.Store.RecordHumanCheck(a.ctx, id, true, "")
+			return err
+		})
+	}
+	var cmd tea.Cmd
+	a.form, cmd = newForm("Check: "+oneLine(c.Title), "Up and down choose the result. Say what you saw; agents get it when the check failed.",
+		func(fields []string, note string) tea.Cmd {
+			result := strings.TrimSpace(fields[0])
+			return a.do("Recorded: "+result, func() error {
+				if result != core.CheckPassed && result != core.CheckFailed {
+					return fmt.Errorf("the result is passed or failed, not %q", result)
+				}
+				_, err := a.Store.RecordHumanCheck(a.ctx, id, result == core.CheckPassed, note)
+				return err
+			})
+		}).choice("Result", core.CheckPassed, []string{core.CheckPassed, core.CheckFailed}).openAt(0)
+	a.form.body.Placeholder = "What you saw"
+	return cmd
 }
 
 // review says where the review of a plan stands, if there was one.
@@ -305,6 +423,8 @@ func (p *plans) key(a *app, key, selected string) tea.Cmd {
 				})
 			}).open()
 		return cmd
+	case "v":
+		return a.checkForm(selected)
 	case "s":
 		return a.startForm(selected)
 	case "o":
@@ -346,11 +466,17 @@ func (p *plans) key(a *app, key, selected string) tea.Cmd {
 			}
 		}
 		// "E" leaves revisions closed: each holds a whole plan.
-		maps.DeleteFunc(p.open, func(key string, _ bool) bool { return key != "" && key[0] == revisionKey })
+		maps.DeleteFunc(p.open, func(key string, _ bool) bool {
+			kind, _ := parseKey(key)
+			return kind == revisionKey || kind == humanKey
+		})
 		for _, plan := range a.data.plans {
 			p.open[makeKey(planKey, plan.ID)] = key == "E"
 			for _, w := range plan.Waves {
 				p.open[makeKey(waveKey, w.ID)] = key == "E"
+				for _, c := range w.HumanChecks {
+					p.open[makeKey(humanKey, c.ID)] = key == "E"
+				}
 				for _, st := range w.Stories {
 					p.open[makeKey(storyKey, st.ID)] = key == "E"
 				}
@@ -376,6 +502,11 @@ func (a *app) find(key string) (*core.Plan, *core.Story) {
 			if kind == waveKey && w.ID == id {
 				return plan, nil
 			}
+			for _, c := range w.HumanChecks {
+				if kind == humanKey && c.ID == id {
+					return plan, nil
+				}
+			}
 			for _, st := range w.Stories {
 				if kind == storyKey && st.ID == id {
 					return plan, st
@@ -396,6 +527,12 @@ func (p *plans) detail(a *app, key string, d *doc) {
 	if kind == revisionKey {
 		if plan, r := findRevision(a.data.plans, id); plan != nil {
 			p.revisionDetail(a, plan, r, key, d)
+		}
+		return
+	}
+	if kind == humanKey {
+		if plan, w, c := a.findHumanCheck(id); c != nil {
+			humanDetail(a, plan, w, c, d)
 		}
 		return
 	}
@@ -451,7 +588,12 @@ func (p *plans) planDetail(a *app, plan *core.Plan, d *doc) {
 func (p *plans) revisionDetail(a *app, plan *core.Plan, r *core.Revision, key string, d *doc) {
 	n := a.data.contents[r.ID] // nil for only a critique, or when not loaded yet
 	wave, story := revisionPart(n, key)
+	check := revisedCheck(wave, key)
 	switch {
+	case check != nil:
+		d.text(bold, check.Title)
+		d.facts(fmt.Sprintf("human check in revision %d", r.Number))
+		instructions(check, d)
 	case story != nil:
 		revisedStory(r, story, d)
 	case wave != nil:
@@ -479,6 +621,18 @@ func (p *plans) revisionDetail(a *app, plan *core.Plan, r *core.Revision, key st
 	}
 }
 
+// revisedCheck returns the human check of w that the key names, if it does.
+func revisedCheck(w *core.NewWave, key string) *core.NewHumanCheck {
+	path := strings.Split(key, "/")
+	if w == nil || len(path) < 4 || path[2] != "human" {
+		return nil
+	}
+	if i, err := strconv.Atoi(path[3]); err == nil && i < len(w.HumanChecks) {
+		return &w.HumanChecks[i]
+	}
+	return nil
+}
+
 func revisedWave(r *core.Revision, w *core.NewWave, d *doc) {
 	d.text(bold, w.Title)
 	d.facts(fmt.Sprintf("wave in revision %d", r.Number), count(len(w.Stories), "story"))
@@ -487,6 +641,37 @@ func revisedWave(r *core.Revision, w *core.NewWave, d *doc) {
 	for _, st := range w.Stories {
 		d.entry("○", st.Title, revisedTasks(&st))
 		d.item("  ", dim, st.Goal)
+	}
+	for _, c := range w.HumanChecks {
+		d.heading("Human check: " + oneLine(c.Title))
+		instructions(&c, d)
+	}
+}
+
+func humanDetail(a *app, plan *core.Plan, w *core.Wave, c *core.HumanCheck, d *doc) {
+	d.text(bold, c.Title)
+	when := ""
+	if !c.CheckedAt.IsZero() {
+		when = "checked " + ago(c.CheckedAt, a.now)
+	}
+	d.facts(glyph(c.Status)+" "+state(c.Status), "human check", fmt.Sprintf("wave %d", w.Position), when)
+	switch plan.State(w) {
+	case core.WaveValidating:
+		d.text(yellow, "Ready for you. Press v to record the result.")
+	case core.WaveOpen, core.WaveLocked:
+		d.text(dim, "You will be asked when every story in the wave is finished.")
+	}
+	d.section("Your note", c.Note)
+	instructions(&c.NewHumanCheck, d)
+}
+
+// instructions lists the steps of a human check.
+func instructions(c *core.NewHumanCheck, d *doc) {
+	for _, part := range checkParts(c) {
+		d.heading(part.title)
+		for i, s := range part.steps {
+			d.item(fmt.Sprintf("%d. ", i+1), plain, s)
+		}
 	}
 }
 
@@ -533,6 +718,12 @@ func (p *plans) waveDetail(plan *core.Plan, w *core.Wave, d *doc) {
 	for _, st := range w.Stories {
 		d.entry(glyph(st.Status), st.Title, word(st.Status), st.Assignee, tasksDone(st))
 		d.item("  ", dim, st.Goal)
+	}
+	if len(w.HumanChecks) > 0 {
+		d.heading("Human checks")
+		for _, c := range w.HumanChecks {
+			d.entry(glyph(c.Status), c.Title, word(c.Status), c.Note)
+		}
 	}
 }
 

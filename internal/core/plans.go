@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -70,6 +71,8 @@ type Wave struct {
 	Title    string   `json:"title"`
 	Goal     string   `json:"goal,omitempty"`
 	Stories  []*Story `json:"stories"`
+	// HumanChecks are for the person, once the stories are finished.
+	HumanChecks []*HumanCheck `json:"human_checks,omitempty"`
 }
 
 // Story is the unit of work an agent claims.
@@ -135,29 +138,35 @@ func (p *Plan) Progress() (closed, total int) {
 // Waves after it are locked.
 func (p *Plan) CurrentWave() *Wave {
 	for _, w := range p.Waves {
-		if closed, total := w.Progress(); closed < total {
+		if closed, total := w.Progress(); closed < total || !w.validated() {
 			return w
 		}
 	}
 	return nil
 }
 
-// Wave states, which follow from the stories.
+// Wave states, which follow from the stories and the human checks.
 const (
-	WaveLocked   = "locked"
-	WaveOpen     = "open"
-	WaveFinished = "finished"
+	WaveLocked = "locked"
+	WaveOpen   = "open"
+	// WaveValidating waits for the person, with every story finished.
+	WaveValidating = "validating"
+	WaveFinished   = "finished"
 )
 
-// State reports whether a wave of this plan is locked, open or finished.
+// State reports whether a wave of this plan is locked, open, waiting for the
+// person or finished.
 func (p *Plan) State(w *Wave) string {
-	if closed, total := w.Progress(); closed == total {
+	closed, total := w.Progress()
+	switch {
+	case closed == total && w.validated():
 		return WaveFinished
+	case w != p.CurrentWave():
+		return WaveLocked
+	case closed == total:
+		return WaveValidating
 	}
-	if w == p.CurrentWave() {
-		return WaveOpen
-	}
-	return WaveLocked
+	return WaveOpen
 }
 
 // NewPlan describes a plan to create. The agent that writes a plan is usually
@@ -174,9 +183,10 @@ type NewPlan struct {
 
 // NewWave describes a wave to create.
 type NewWave struct {
-	Title   string     `json:"title" jsonschema:"short name of the wave"`
-	Goal    string     `json:"goal,omitempty" jsonschema:"what is true once this wave is finished"`
-	Stories []NewStory `json:"stories" jsonschema:"stories that can be worked on in parallel"`
+	Title       string          `json:"title" jsonschema:"short name of the wave"`
+	Goal        string          `json:"goal,omitempty" jsonschema:"what is true once this wave is finished"`
+	Stories     []NewStory      `json:"stories" jsonschema:"stories that can be worked on in parallel"`
+	HumanChecks []NewHumanCheck `json:"human_checks,omitempty" jsonschema:"what the person should look at when the stories are finished; the next wave waits until they pass it, so only add what needs human eyes"`
 }
 
 // NewStory describes a story to create.
@@ -247,6 +257,9 @@ func validateWaves(waves []NewWave) error {
 		err := required("title", &w.Title)
 		if err == nil {
 			err = validateStories(w.Stories)
+		}
+		if err == nil {
+			err = validateHumanChecks(w.HumanChecks)
 		}
 		if err != nil {
 			return fmt.Errorf("wave %d %q: %w", i+1, w.Title, err)
@@ -389,7 +402,9 @@ func (s *Store) SetPlanStatus(ctx context.Context, actor string, planID int64, s
 			// An archived plan may have been finished already.
 			var open bool
 			if err := tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM stories s JOIN waves w ON w.id = s.wave_id
-				WHERE w.plan_id = ? AND s.status NOT IN ('done', 'cancelled'))`, planID).Scan(&open); err != nil {
+				WHERE w.plan_id = ?1 AND s.status NOT IN ('done', 'cancelled'))
+				OR EXISTS (SELECT 1 FROM human_checks h JOIN waves w ON w.id = h.wave_id
+				WHERE w.plan_id = ?1 AND h.status <> 'passed')`, planID).Scan(&open); err != nil {
 				return 0, err
 			}
 			if !open {
@@ -403,12 +418,16 @@ func (s *Store) SetPlanStatus(ctx context.Context, actor string, planID int64, s
 	})
 }
 
-// announceWave tells agents that a plan's current wave has stories to claim:
+// announceWave asks the person to check the current wave if that is all it is
+// waiting for. Otherwise it tells agents that a plan's current wave has stories to claim:
 // everyone when the plan starts, and after that only those who worked on it.
 func (s *Store) announceWave(tx *sql.Tx, planID int64, everyone bool) error {
 	p, err := loadPlan(tx, planID)
 	if err != nil {
 		return err
+	}
+	if w := p.CurrentWave(); p.State(w) == WaveValidating {
+		return s.askPerson(tx, p, w)
 	}
 	agents, err := s.recentAgents(tx)
 	if err != nil {
@@ -476,6 +495,9 @@ func insertWaves(tx *sql.Tx, planID int64, waves []NewWave) error {
 			if _, err := insertStory(tx, id, st); err != nil {
 				return err
 			}
+		}
+		if err := insertHumanChecks(tx, id, w.HumanChecks); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -599,6 +621,21 @@ func loadPlans(tx *sql.Tx, where string, arg any) ([]*Plan, error) {
 	}
 
 	inWaves := "(SELECT id FROM waves WHERE plan_id IN " + inPlans + ")"
+	err = query(tx, func(r *sql.Rows) error {
+		var waveID int64
+		var text string
+		c := &HumanCheck{}
+		if err := r.Scan(&c.ID, &waveID, &text, &c.Status, &c.Note, millis{&c.CheckedAt}); err != nil {
+			return err
+		}
+		waveByID[waveID].HumanChecks = append(waveByID[waveID].HumanChecks, c)
+		return json.Unmarshal([]byte(text), &c.NewHumanCheck)
+	}, `SELECT id, wave_id, instructions, status, note, checked_at FROM human_checks
+		WHERE wave_id IN `+inWaves+` ORDER BY wave_id, position`, arg)
+	if err != nil {
+		return nil, err
+	}
+
 	storyByID := map[int64]*Story{}
 	err = query(tx, func(r *sql.Rows) error {
 		var waveID int64

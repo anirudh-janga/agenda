@@ -156,6 +156,21 @@ func TestReviewOverHTTP(t *testing.T) {
 	bob.refused("propose_revision", object{"plan_id": 1, "summary": "One more"}, "is final")
 }
 
+func TestHumanChecksOverHTTP(t *testing.T) {
+	ann := connect(t, serve(t, "").URL+"/mcp?agent=ann")
+	ann.ok("create_plan", object{"title": "Globe", "goal": "g", "activate": true, "waves": []object{{"title": "One", "stories": []object{{
+		"title": "First", "goal": "g", "details": "d", "acceptance_criteria": []string{"a"}, "post_success_checks": []string{"p"}}},
+		"human_checks": []object{{"title": "It spins", "steps": []string{"look"}, "confirm": []string{"it turns"}}}}}})
+	ann.refused("add_human_checks", object{"wave_id": 1, "checks": []object{{"title": "x", "steps": []string{"look"}, "confirm": []string{}}}}, "confirm needs")
+	ann.ok("add_human_checks", object{"wave_id": 1, "checks": []object{{"title": "It glows", "steps": []string{"look"}, "confirm": []string{"light"}}}})
+	out := ann.ok("edit_human_check", object{"human_check_id": 1, "setup": []string{"npm run dev"}, "teardown": []string{"stop it"}})
+	checks := out["waves"].([]any)[0].(object)["human_checks"].([]any)
+	first := checks[0].(object)
+	if len(checks) != 2 || first["title"] != "It spins" || first["status"] != "pending" || first["setup"].([]any)[0] != "npm run dev" {
+		t.Errorf("unexpected checks %v", checks)
+	}
+}
+
 func TestMessagesOverHTTP(t *testing.T) {
 	srv := serve(t, "")
 	ann, bob := connect(t, srv.URL+"/mcp?agent=ann"), connect(t, srv.URL+"/mcp?agent=bob")

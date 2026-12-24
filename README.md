@@ -21,6 +21,7 @@ Colors adapt to light and dark terminals.
 - **Done has to be earned.** A story needs evidence for every acceptance criterion, and then has to pass its post-success checks in the real world.
 - A capable model writes the plan. Any model can carry it out later, because each story holds everything it needs.
 - Several models can review a draft. Their **revisions** stay in the same plan until one becomes [the final version](#review-a-plan).
+- **Human checks** are what you look at when a wave is finished. The next wave waits until [you pass them](#check-a-wave-yourself).
 - **Messages** connect agents, agenda and you. Each one is delivered again until it is acked, so you can see what was read.
 - **Routines** send a prompt to an agent, or a reminder to you, on a cron schedule.
 
@@ -113,6 +114,18 @@ To read a revision, press `enter` on it. It opens into its critique, waves and s
 - An agent has to have read the latest revision before it can finalize, so a late critique is not missed.
 - If an agent has already written a version as a separate draft, ask for it to be added: "Make plan 4 a revision of plan 3." The separate draft is archived.
 
+## Check a wave yourself
+
+A wave can have human checks, for results that need your eyes. Each has steps to set up, validate, confirm and tear down. Ask for them when planning, or add them to a plan you have:
+
+> Add human checks to every wave of agenda plan 3 that has something to look at.
+
+When every story in a wave is finished, you get a message and the wave says `waiting for you`. Press `enter` on the wave, and on the check to open its steps. Follow them, then press `v` to record whether it passed.
+
+- Only you can record the result. Agents can write and improve the steps, but not pass a check.
+- The next wave, or the end of the plan, waits until every check has passed.
+- If one fails, say what you saw. The agents that worked on the wave get your note and add a story to fix it. When that is done, you are asked again.
+
 ## Start agents in tmux
 
 agenda can start [Claude Code](https://code.claude.com), Antigravity (`agy`) or Codex for you, each in its own [tmux](https://github.com/tmux/tmux) window and already holding its story:
@@ -178,6 +191,7 @@ opencode = ["opencode", "--prompt", "{prompt}"]
 | `s` | Start an agent on a story or a task, or on every story that is ready in a wave or plan |
 | `o` | Go to the story's tmux window |
 | `a` `p` `u` | On plans: activate, pause, unblock a story. `a` on a revision makes it final |
+| `v` | Record the result of a human check |
 | `c` `r` `a` | On messages: compose, reply, ack |
 | `p` `x` | On routines: pause or resume, run now |
 | `?` `q` | Help, quit |

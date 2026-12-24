@@ -65,6 +65,9 @@ func (p *Plan) asNew() *NewPlan {
 	n := &NewPlan{Title: p.Title, Goal: p.Goal, Context: p.Context, Kind: p.Kind}
 	for _, w := range p.Waves {
 		nw := NewWave{Title: w.Title, Goal: w.Goal}
+		for _, c := range w.HumanChecks {
+			nw.HumanChecks = append(nw.HumanChecks, c.NewHumanCheck)
+		}
 		for _, st := range w.Stories {
 			if st.Status == StoryCancelled {
 				continue
@@ -299,6 +302,7 @@ func replaceContent(tx *sql.Tx, planID int64, n *NewPlan) error {
 		"DELETE FROM checks WHERE story_id IN " + stories,
 		"DELETE FROM tasks WHERE story_id IN " + stories,
 		"DELETE FROM stories WHERE wave_id IN (SELECT id FROM waves WHERE plan_id = ?)",
+		"DELETE FROM human_checks WHERE wave_id IN (SELECT id FROM waves WHERE plan_id = ?)",
 		"DELETE FROM waves WHERE plan_id = ?",
 	} {
 		if _, err := tx.Exec(q, planID); err != nil {

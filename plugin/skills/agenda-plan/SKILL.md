@@ -19,6 +19,8 @@ Someone else will carry this plan out: perhaps a smaller model, perhaps months f
 - **context**: what every worker needs whichever story they take. Where things live, conventions, constraints, environments, decisions already made and why, what is out of scope.
 - **waves**: ordered stages that each leave something useful. Put the riskiest unknown early. Stories that need each other's results go in different waves; stories in one wave must not get in each other's way.
 
+- **human checks**: for a wave whose result the person should see, the steps to set it up, look at it, confirm it and clean up. See agenda-wave.
+
 ## Each story
 
 A story is one sitting of work for one agent, with one outcome.

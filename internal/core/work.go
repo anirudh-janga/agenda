@@ -44,7 +44,10 @@ func (s *Store) ClaimNext(ctx context.Context, agent string, planID int64) (*Bri
 				OR (s.status = 'todo' AND NOT EXISTS (
 					SELECT 1 FROM stories earlier JOIN waves ew ON ew.id = earlier.wave_id
 					WHERE ew.plan_id = p.id AND ew.position < w.position
-					AND earlier.status NOT IN ('done', 'cancelled'))))
+					AND earlier.status NOT IN ('done', 'cancelled'))
+				AND NOT EXISTS (
+					SELECT 1 FROM human_checks h JOIN waves hw ON hw.id = h.wave_id
+					WHERE hw.plan_id = p.id AND hw.position < w.position AND h.status <> 'passed')))
 			ORDER BY s.status = 'todo', p.id, w.position, s.position LIMIT 1`, planID, agent).Scan(&id)
 		if errors.Is(err, sql.ErrNoRows) {
 			return whyNoWork(tx, planID)
@@ -75,7 +78,7 @@ func whyNoWork(tx *sql.Tx, planID int64) error {
 	if active == 0 {
 		return &NoWorkError{"no plan is active"}
 	}
-	return &NoWorkError{"every open story is taken, being verified or blocked; the next wave opens when they are done"}
+	return &NoWorkError{"every open story is taken, being verified or blocked; the next wave opens when they are done and the person has passed the human checks"}
 }
 
 // ClaimStory gives agent one particular story. takeOver allows it to be taken
@@ -453,6 +456,12 @@ func (s *Store) closeStory(tx *sql.Tx, actor string, b *Brief, status, text stri
 	if err != nil {
 		return err
 	}
+	return s.advance(tx, plan, plan.waveOf(b.Story.ID))
+}
+
+// advance does what follows when something in a wave was finished: ask the
+// person to check it, open the next wave, or finish the plan.
+func (s *Store) advance(tx *sql.Tx, plan *Plan, from *Wave) error {
 	next := plan.CurrentWave()
 	if next == nil {
 		return errors.Join(
@@ -460,7 +469,10 @@ func (s *Store) closeStory(tx *sql.Tx, actor string, b *Brief, status, text stri
 			s.notify(tx, plan.ID, 0, fmt.Sprintf("Plan %d is done", plan.ID),
 				fmt.Sprintf("Every story in %q is finished.", plan.Title), User, plan.CreatedBy))
 	}
-	if next.Position > plan.waveOf(b.Story.ID).Position {
+	if next.Position >= from.Position && plan.State(next) == WaveValidating {
+		return s.askPerson(tx, plan, next)
+	}
+	if next.Position > from.Position {
 		if err := s.log(tx, plan.ID, 0, System, "wave_opened", fmt.Sprintf("Wave %d %q is open", next.Position, next.Title)); err != nil {
 			return err
 		}

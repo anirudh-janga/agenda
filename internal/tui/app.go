@@ -635,7 +635,7 @@ func overlay(back, box string) string {
 const helpText = `
  Acting
    a  p              activate or pause a plan; a makes a revision final
-   u                 unblock the selected story
+   u  v              unblock a story; record the result of a human check
    s                 start agents on a plan, wave, story or task
    o                 go to the tmux window of a story
    c  r  a           on messages: compose, reply, ack
