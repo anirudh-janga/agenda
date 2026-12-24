@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"maps"
 	"strconv"
 	"strings"
 
@@ -17,6 +18,8 @@ const (
 	storyKey = 's'
 	taskKey  = 't'
 
+	// Rows inside a revision add a path to its key: "r7/critique", "r7/0" for
+	// its first wave and "r7/0/2" for the third story of that.
 	revisionKey = 'r'
 )
 
@@ -26,7 +29,8 @@ func parseKey(key string) (kind byte, id int64) {
 	if key == "" {
 		return 0, 0
 	}
-	id, _ = strconv.ParseInt(key[1:], 10, 64)
+	number, _, _ := strings.Cut(key[1:], "/")
+	id, _ = strconv.ParseInt(number, 10, 64)
 	return key[0], id
 }
 
@@ -95,12 +99,9 @@ func (p *plans) rows(a *app) []row {
 		if !a.isOpen(key) {
 			continue
 		}
-		if plan.Status == core.PlanDraft || plan.UnderReview() {
-			for _, r := range plan.Revisions {
-				rows = append(rows, row{key: makeKey(revisionKey, r.ID), depth: 1,
-					mark: revisionMark(r), title: fmt.Sprintf("Revision %d", r.Number),
-					facts: dots(revisionKind(r), oneLine(r.Author), oneLine(r.Summary))})
-			}
+		reviewing := plan.Status == core.PlanDraft || plan.UnderReview()
+		if reviewing {
+			rows = append(rows, revisionRows(a, plan)...)
 		}
 		for _, w := range plan.Waves {
 			closed, total := w.Progress()
@@ -129,8 +130,64 @@ func (p *plans) rows(a *app) []row {
 				}
 			}
 		}
+		if !reviewing { // only history now, so after the work
+			rows = append(rows, revisionRows(a, plan)...)
+		}
 	}
 	return rows
+}
+
+// revisionRows lists the revisions of a plan. An open one shows its critique,
+// waves and stories.
+func revisionRows(a *app, plan *core.Plan) []row {
+	var rows []row
+	for _, r := range plan.Revisions {
+		key := makeKey(revisionKey, r.ID)
+		rows = append(rows, row{key: key, depth: 1, branch: r.Changes,
+			mark: revisionMark(r), title: fmt.Sprintf("Revision %d", r.Number),
+			facts: dots(revisionKind(r), oneLine(r.Author), oneLine(r.Summary))})
+		n := a.data.contents[r.ID]
+		if n == nil || !a.isOpen(key) {
+			continue
+		}
+		rows = append(rows, row{key: key + "/critique", depth: 2, mark: cyan.Render("✎"),
+			title: "Critique and changes", facts: dots(oneLine(r.Summary))})
+		for i, w := range n.Waves {
+			key := fmt.Sprintf("%s/%d", key, i)
+			rows = append(rows, row{key: key, depth: 2, branch: true, mark: dim.Render("○"),
+				title: fmt.Sprintf("%d. %s", i+1, oneLine(w.Title)), facts: dots(count(len(w.Stories), "story"))})
+			if !a.isOpen(key) {
+				continue
+			}
+			for j, st := range w.Stories {
+				rows = append(rows, row{key: fmt.Sprintf("%s/%d", key, j), depth: 3, mark: dim.Render("○"),
+					title: oneLine(st.Title), facts: dots(revisedTasks(&st), oneLine(st.Goal))})
+			}
+		}
+	}
+	return rows
+}
+
+// revisionPart returns the wave or the story of n that the key of a row names,
+// if it names one.
+func revisionPart(n *core.NewPlan, key string) (*core.NewWave, *core.NewStory) {
+	path := strings.Split(key, "/")[1:]
+	if n == nil || len(path) == 0 {
+		return nil, nil
+	}
+	i, err := strconv.Atoi(path[0])
+	if err != nil || i >= len(n.Waves) {
+		return nil, nil
+	}
+	w := &n.Waves[i]
+	if len(path) == 1 {
+		return w, nil
+	}
+	j, err := strconv.Atoi(path[1])
+	if err != nil || j >= len(w.Stories) {
+		return w, nil
+	}
+	return w, &w.Stories[j]
 }
 
 // review says where the review of a plan stands, if there was one.
@@ -256,6 +313,10 @@ func (p *plans) key(a *app, key, selected string) tea.Cmd {
 		p.filter = (p.filter + 1) % len(planFilters)
 		l.cursor = 0
 	case "enter", "space":
+		if l.cursor < len(l.rows) && !l.rows[l.cursor].branch { // nothing to open but its details
+			a.dialog, l.scroll = true, 0
+			break
+		}
 		p.open[selected] = !a.isOpen(selected)
 	case "right", "l":
 		if l.cursor < len(l.rows) && l.rows[l.cursor].branch {
@@ -284,6 +345,8 @@ func (p *plans) key(a *app, key, selected string) tea.Cmd {
 				break
 			}
 		}
+		// "E" leaves revisions closed: each holds a whole plan.
+		maps.DeleteFunc(p.open, func(key string, _ bool) bool { return key != "" && key[0] == revisionKey })
 		for _, plan := range a.data.plans {
 			p.open[makeKey(planKey, plan.ID)] = key == "E"
 			for _, w := range plan.Waves {
@@ -332,7 +395,7 @@ func (p *plans) detail(a *app, key string, d *doc) {
 	kind, id := parseKey(key)
 	if kind == revisionKey {
 		if plan, r := findRevision(a.data.plans, id); plan != nil {
-			p.revisionDetail(a, plan, r, d)
+			p.revisionDetail(a, plan, r, key, d)
 		}
 		return
 	}
@@ -384,27 +447,78 @@ func (p *plans) planDetail(a *app, plan *core.Plan, d *doc) {
 	p.activity(a, makeKey(planKey, plan.ID), d)
 }
 
-func (p *plans) revisionDetail(a *app, plan *core.Plan, r *core.Revision, d *doc) {
-	d.text(bold, fmt.Sprintf("Revision %d of %s", r.Number, plan.Title))
-	d.facts(revisionKind(r), oneLine(r.Author), ago(r.CreatedAt, a.now))
-	if plan.UnderReview() && r.Changes {
-		d.text(dim, "Close this and press a to make it the final plan.")
-	}
-	d.section("Critique and changes", r.Summary)
-	if a.data.revision == nil || a.data.revision.ID != r.ID || a.data.revision.Plan == nil {
-		return // only a critique, or not loaded yet
-	}
-	n := a.data.revision.Plan
-	d.section("Title", n.Title)
-	d.section("Goal", n.Goal)
-	d.section("Context", n.Context)
-	for i, w := range n.Waves {
-		d.heading(oneLine(fmt.Sprintf("Wave %d. %s", i+1, w.Title)))
-		for _, st := range w.Stories {
-			d.item("○ ", plain, st.Title)
-			d.item("  ", dim, st.Goal)
+// revisionDetail describes a revision, or the wave or story of it that key names.
+func (p *plans) revisionDetail(a *app, plan *core.Plan, r *core.Revision, key string, d *doc) {
+	n := a.data.contents[r.ID] // nil for only a critique, or when not loaded yet
+	wave, story := revisionPart(n, key)
+	switch {
+	case story != nil:
+		revisedStory(r, story, d)
+	case wave != nil:
+		revisedWave(r, wave, d)
+	default:
+		d.text(bold, fmt.Sprintf("Revision %d of %s", r.Number, plan.Title))
+		d.facts(revisionKind(r), oneLine(r.Author), ago(r.CreatedAt, a.now))
+		if plan.UnderReview() && r.Changes {
+			d.text(dim, "Press a to make it the final plan.")
+		}
+		d.section("Critique and changes", r.Summary)
+		if n == nil {
+			return
+		}
+		d.section("Title", n.Title)
+		d.section("Goal", n.Goal)
+		d.section("Context", n.Context)
+		for i, w := range n.Waves {
+			d.heading(oneLine(fmt.Sprintf("Wave %d. %s", i+1, w.Title)))
+			for _, st := range w.Stories {
+				d.item("○ ", plain, st.Title)
+				d.item("  ", dim, st.Goal)
+			}
 		}
 	}
+}
+
+func revisedWave(r *core.Revision, w *core.NewWave, d *doc) {
+	d.text(bold, w.Title)
+	d.facts(fmt.Sprintf("wave in revision %d", r.Number), count(len(w.Stories), "story"))
+	d.section("Goal", w.Goal)
+	d.heading("Stories")
+	for _, st := range w.Stories {
+		d.entry("○", st.Title, revisedTasks(&st))
+		d.item("  ", dim, st.Goal)
+	}
+}
+
+func revisedStory(r *core.Revision, st *core.NewStory, d *doc) {
+	d.text(bold, st.Title)
+	d.facts(fmt.Sprintf("story in revision %d", r.Number), revisedTasks(st))
+	d.section("Goal", st.Goal)
+	list := func(title string, items []string) {
+		d.heading(title)
+		for _, s := range items {
+			d.entry("○", s)
+		}
+	}
+	list("Acceptance criteria", st.Acceptance)
+	list("Post-success checks", st.PostSuccess)
+	if len(st.Tasks) > 0 {
+		d.heading("Tasks")
+		for _, t := range st.Tasks {
+			d.entry("○", t.Title)
+			if t.Details != "" {
+				d.item("  ", dim, t.Details)
+			}
+		}
+	}
+	d.section("Details", st.Details)
+}
+
+func revisedTasks(st *core.NewStory) string {
+	if len(st.Tasks) == 0 {
+		return ""
+	}
+	return count(len(st.Tasks), "task")
 }
 
 func (p *plans) waveDetail(plan *core.Plan, w *core.Wave, d *doc) {

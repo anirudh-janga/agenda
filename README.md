@@ -104,7 +104,9 @@ Then settle it. Have an agent merge them:
 
 > Read every revision of agenda plan 3, adopt what makes it better, and finalize it.
 
-Or adopt one as it is: open the plan in the UI, select a revision and press `a`. `d` shows its critique and its plan.
+Or adopt one as it is: open the plan in the UI, select a revision and press `a`.
+
+To read a revision, press `enter` on it. It opens into its critique, waves and stories, and `enter` on a story shows all of it.
 
 - While a plan is under review, the draft cannot be edited or activated.
 - The final revision replaces the draft and freezes the plan: it takes no more revisions, and later edits change the final version. Then press `a` on the plan to activate it.
@@ -170,7 +172,7 @@ opencode = ["opencode", "--prompt", "{prompt}"]
 | --- | --- |
 | `1` to `5` | Plans, messages, routines, agents, logs |
 | `↑` `↓` `←` `→` or `hjkl` | Move, close and open |
-| `enter`, `E`, `C` | Open or close one, open all, close all |
+| `enter`, `E`, `C` | Open or close one, open all, close all. `enter` shows the details of a row with nothing to open |
 | `d` | Open the details of the selected row; `d` or `esc` closes them |
 | `f` | On plans: show open, done, archived or all. On logs: show all or only problems |
 | `s` | Start an agent on a story or a task, or on every story that is ready in a wave or plan |
