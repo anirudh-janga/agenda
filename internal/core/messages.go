@@ -39,9 +39,13 @@ type Message struct {
 // Agent is anyone who has connected.
 type Agent struct {
 	Name     string    `json:"name"`
+	Program  string    `json:"program,omitempty"`
+	Model    string    `json:"model,omitempty"`
 	LastSeen time.Time `json:"last_seen"`
 	Waiting  int       `json:"unacked_messages"`
 	Stories  []string  `json:"stories,omitempty"`
+	// Worked lists the stories it worked on before, the latest first.
+	Worked []string `json:"worked_on,omitempty"`
 	// LimitedUntil is set while the agent is stopped by its usage limit.
 	LimitedUntil time.Time `json:"limited_until,omitzero"`
 }
@@ -77,18 +81,19 @@ func (s *Store) Agents(ctx context.Context) ([]*Agent, error) {
 		byName := map[string]*Agent{}
 		err := query(tx, func(r *sql.Rows) error {
 			a := &Agent{}
-			if err := r.Scan(&a.Name, millis{&a.LastSeen}, &a.Waiting, millis{&a.LimitedUntil}); err != nil {
+			if err := r.Scan(&a.Name, millis{&a.LastSeen}, &a.Waiting, millis{&a.LimitedUntil}, &a.Program, &a.Model); err != nil {
 				return err
 			}
 			agents, byName[a.Name] = append(agents, a), a
 			return nil
-		}, `SELECT name, last_seen, (SELECT COUNT(*) FROM messages WHERE recipient = name AND acked_at IS NULL),
-			(SELECT MAX(limited_until) FROM windows WHERE agent = name AND closed_at IS NULL)
-			FROM agents ORDER BY last_seen DESC, name`)
+		}, `SELECT name, last_seen, (SELECT COUNT(*) FROM messages WHERE recipient = agents.name AND acked_at IS NULL),
+			(SELECT MAX(limited_until) FROM windows WHERE agent = agents.name AND closed_at IS NULL),
+			COALESCE(p.program, ''), COALESCE(p.model, '')
+			FROM agents LEFT JOIN agent_profiles p USING (name) ORDER BY last_seen DESC, name`)
 		if err != nil {
 			return err
 		}
-		return query(tx, func(r *sql.Rows) error {
+		err = query(tx, func(r *sql.Rows) error {
 			var id int64
 			var name, title, status string
 			if err := r.Scan(&id, &name, &title, &status); err != nil {
@@ -100,6 +105,22 @@ func (s *Store) Agents(ctx context.Context) ([]*Agent, error) {
 			return nil
 		}, `SELECT id, assignee, title, status FROM stories
 			WHERE status IN ('in_progress', 'verifying', 'blocked') ORDER BY id`)
+		if err != nil {
+			return err
+		}
+		return query(tx, func(r *sql.Rows) error {
+			var id int64
+			var name, title, status string
+			if err := r.Scan(&id, &name, &title, &status); err != nil {
+				return err
+			}
+			if a := byName[name]; a != nil {
+				a.Worked = append(a.Worked, fmt.Sprintf("%d %s (%s)", id, title, status))
+			}
+			return nil
+		}, `SELECT s.id, a.actor, s.title, s.status FROM activity a JOIN stories s ON s.id = a.story_id
+			WHERE `+worked+` AND NOT (s.assignee = a.actor AND s.status IN ('in_progress', 'verifying', 'blocked'))
+			GROUP BY a.actor, s.id ORDER BY MAX(a.id) DESC`)
 	})
 	return agents, err
 }

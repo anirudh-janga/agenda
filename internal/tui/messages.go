@@ -190,7 +190,7 @@ func (agents) rows(a *app) []row {
 			waiting = count(ag.Waiting, "message") + " to ack"
 		}
 		rows = append(rows, row{key: "a" + ag.Name, mark: mark, title: oneLine(ag.Name),
-			facts: dots(status, "seen "+ago(ag.LastSeen, a.now), holding, waiting)})
+			facts: dots(status, "seen "+ago(ag.LastSeen, a.now), holding, waiting, oneLine(ag.Program), oneLine(ag.Model))})
 	}
 	return rows
 }
@@ -212,13 +212,19 @@ func (agents) detail(a *app, key string, d *doc) {
 		}
 		d.text(bold, ag.Name)
 		mark, status := agentState(a, ag)
-		d.facts(mark+" "+status, "seen "+ago(ag.LastSeen, a.now), count(ag.Waiting, "message")+" to ack")
+		d.facts(mark+" "+status, "seen "+ago(ag.LastSeen, a.now), count(ag.Waiting, "message")+" to ack", oneLine(ag.Program), oneLine(ag.Model))
 		d.heading("Holding")
 		if len(ag.Stories) == 0 {
 			d.text(dim, "Nothing")
 		}
 		for _, s := range ag.Stories {
 			d.text(plain, s)
+		}
+		if len(ag.Worked) > 0 {
+			d.heading("Worked on before")
+			for _, s := range ag.Worked {
+				d.text(plain, s)
+			}
 		}
 	}
 }

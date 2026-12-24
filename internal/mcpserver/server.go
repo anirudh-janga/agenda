@@ -24,11 +24,13 @@ A plan has ordered waves, a wave has stories that can be done in parallel, and a
 
 Use one stable, lowercase agent name in every call. Your claims and messages belong to it.
 
+When you start, call introduce_self with your program and model, so that your work is attributed.
+
 To work, repeat:
 1. check_inbox. Act on each message, then ack_messages. Messages come back until acked.
 2. claim_story. It returns a full brief. Calling it again returns the story you already hold.
 3. Do the work. Keep tasks current with update_tasks, and use add_note for decisions and lessons the next agent needs.
-4. record_checks with real evidence for every acceptance criterion, then complete_story.
+4. record_checks with real evidence for every acceptance criterion, then complete_story. Attach the pull request or commits with add_link.
 5. Test the result in the real world and record the post-success checks. The story is done when they pass.
 If you cannot go on, use block_story and say what you need. With nothing to claim, call check_inbox with wait_seconds.
 

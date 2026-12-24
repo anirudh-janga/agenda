@@ -17,6 +17,8 @@ type Revision struct {
 	ID      int64  `json:"-"`
 	Number  int    `json:"number"`
 	Author  string `json:"author"`
+	Program string `json:"program,omitempty"`
+	Model   string `json:"model,omitempty"`
 	Summary string `json:"summary"`
 	Final   bool   `json:"final,omitempty"`
 	// Changes says whether there is a plan with the critique.
@@ -41,6 +43,9 @@ type FinalRevision struct {
 	Summary string   `json:"summary,omitempty" jsonschema:"what was adopted from which revision, and what was rejected and why; required with plan"`
 }
 
+// By names the author and what was behind the name.
+func (r *Revision) By() string { return attribution(r.Author, r.Program, r.Model) }
+
 // Final returns the revision that settled the review, or nil.
 func (p *Plan) Final() *Revision {
 	for _, r := range p.Revisions {
@@ -63,6 +68,9 @@ func (p *Plan) latest() int { return max(1, len(p.Revisions)) }
 // left out.
 func (p *Plan) asNew() *NewPlan {
 	n := &NewPlan{Title: p.Title, Goal: p.Goal, Context: p.Context, Kind: p.Kind}
+	if p.Repository.URL != "" {
+		n.Repository = &p.Repository
+	}
 	for _, w := range p.Waves {
 		nw := NewWave{Title: w.Title, Goal: w.Goal}
 		for _, c := range w.HumanChecks {
@@ -279,9 +287,12 @@ func (s *Store) addRevision(tx *sql.Tx, p *Plan, author, summary string, content
 	}
 	r := &Revision{Number: len(p.Revisions) + 1, Author: author, Summary: summary, Final: final, Changes: content != nil, CreatedAt: s.now()}
 	var err error
-	r.ID, err = insert(tx, `INSERT INTO revisions (plan_id, number, author, summary, plan, final, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?)`, p.ID, r.Number, author, summary, text, final, r.CreatedAt.UnixMilli())
-	if err != nil {
+	if err = tx.QueryRow(`INSERT INTO revisions (plan_id, number, author, summary, plan, final, created_at, program, model)
+		VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7,
+			COALESCE((SELECT program FROM agent_profiles WHERE name = ?3), ''),
+			COALESCE((SELECT model FROM agent_profiles WHERE name = ?3), ''))
+		RETURNING id, program, model`, p.ID, r.Number, author, summary, text, final, r.CreatedAt.UnixMilli()).
+		Scan(&r.ID, &r.Program, &r.Model); err != nil {
 		return nil, err
 	}
 	p.Revisions = append(p.Revisions, r)
@@ -295,10 +306,18 @@ func replaceContent(tx *sql.Tx, planID int64, n *NewPlan) error {
 		n.Title, n.Goal, n.Context, cmp.Or(n.Kind, defaultKind), planID); err != nil {
 		return err
 	}
+	if n.Repository != nil { // otherwise it stays as it is
+		if err := setRepository(tx, planID, *n.Repository); err != nil {
+			return err
+		}
+	}
 	const stories = "(SELECT s.id FROM stories s JOIN waves w ON w.id = s.wave_id WHERE w.plan_id = ?)"
 	for _, q := range []string{
 		"UPDATE activity SET story_id = NULL WHERE story_id IN " + stories,
 		"UPDATE messages SET story_id = NULL WHERE story_id IN " + stories,
+		// The same address may already be linked to the plan itself.
+		"UPDATE OR IGNORE links SET story_id = NULL WHERE story_id IN " + stories,
+		"DELETE FROM links WHERE story_id IN " + stories,
 		"DELETE FROM checks WHERE story_id IN " + stories,
 		"DELETE FROM tasks WHERE story_id IN " + stories,
 		"DELETE FROM stories WHERE wave_id IN (SELECT id FROM waves WHERE plan_id = ?)",

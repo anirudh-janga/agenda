@@ -60,13 +60,15 @@ func addTools(s *mcp.Server, o Options) {
 
 // outline is a plan without the long texts, to save the reader's context.
 type outline struct {
-	ID       int64  `json:"id"`
-	Title    string `json:"title"`
-	Goal     string `json:"goal"`
-	Context  string `json:"context,omitempty"`
-	Kind     string `json:"kind"`
-	Status   string `json:"status"`
-	Progress string `json:"progress"`
+	ID         int64           `json:"id"`
+	Title      string          `json:"title"`
+	Goal       string          `json:"goal"`
+	Context    string          `json:"context,omitempty"`
+	Kind       string          `json:"kind"`
+	Status     string          `json:"status"`
+	Repository core.Repository `json:"repository,omitzero"`
+	Links      []*core.Link    `json:"links,omitempty"`
+	Progress   string          `json:"progress"`
 	// Review is empty for a plan that was never revised.
 	Review    string           `json:"review,omitempty"`
 	Revisions []*core.Revision `json:"revisions,omitempty"`
@@ -83,17 +85,19 @@ type waveOutline struct {
 }
 
 type storyOutline struct {
-	ID       int64  `json:"id"`
-	Title    string `json:"title"`
-	Goal     string `json:"goal"`
-	Status   string `json:"status"`
-	Assignee string `json:"assignee,omitempty"`
-	Summary  string `json:"summary,omitempty"`
+	ID       int64               `json:"id"`
+	Title    string              `json:"title"`
+	Goal     string              `json:"goal"`
+	Status   string              `json:"status"`
+	Assignee string              `json:"assignee,omitempty"`
+	Summary  string              `json:"summary,omitempty"`
+	WorkedBy []*core.Contributor `json:"worked_by,omitempty"`
+	Links    []*core.Link        `json:"links,omitempty"`
 }
 
 func summarize(p *core.Plan) outline {
 	closed, total := p.Progress()
-	o := outline{ID: p.ID, Title: p.Title, Goal: p.Goal, Kind: p.Kind, Status: p.Status,
+	o := outline{ID: p.ID, Title: p.Title, Goal: p.Goal, Kind: p.Kind, Status: p.Status, Repository: p.Repository,
 		Progress: fmt.Sprintf("%d of %d stories finished", closed, total)}
 	if final := p.Final(); final != nil {
 		o.Review = fmt.Sprintf("final since revision %d", final.Number)
@@ -105,11 +109,11 @@ func summarize(p *core.Plan) outline {
 
 func outlinePlan(p *core.Plan) outline {
 	o := summarize(p)
-	o.Context, o.Revisions = p.Context, p.Revisions
+	o.Context, o.Revisions, o.Links = p.Context, p.Revisions, p.Links
 	for _, w := range p.Waves {
 		wo := waveOutline{ID: w.ID, Title: w.Title, Goal: w.Goal, State: p.State(w), Stories: []storyOutline{}, HumanChecks: w.HumanChecks}
 		for _, st := range w.Stories {
-			wo.Stories = append(wo.Stories, storyOutline{st.ID, st.Title, st.Goal, st.Status, st.Assignee, st.Summary})
+			wo.Stories = append(wo.Stories, storyOutline{st.ID, st.Title, st.Goal, st.Status, st.Assignee, st.Summary, st.Contributors, st.Links})
 		}
 		o.Waves = append(o.Waves, wo)
 	}
@@ -180,6 +184,28 @@ type editHumanCheckIn struct {
 	core.HumanCheckEdit
 }
 
+type repositoryIn struct {
+	caller
+	PlanID int64 `json:"plan_id"`
+	core.Repository
+}
+
+type addLinkIn struct {
+	caller
+	core.NewLink
+}
+
+type removeLinkIn struct {
+	caller
+	LinkID int64 `json:"link_id"`
+}
+
+type introduceIn struct {
+	caller
+	Program string `json:"program" jsonschema:"the program you run in, such as claude, codex or agy"`
+	Model   string `json:"model" jsonschema:"the exact name of the model you are, or 'unknown' if you were not told; do not guess"`
+}
+
 type editStoryIn struct {
 	caller
 	StoryID int64 `json:"story_id"`
@@ -248,6 +274,28 @@ func addPlanTools(s *mcp.Server, store *core.Store, log *slog.Logger) {
 		func(ctx context.Context, agent string, in editHumanCheckIn) (any, error) {
 			return outlined(store.EditHumanCheck(ctx, agent, in.CheckID, in.HumanCheckEdit))
 		})
+	add(s, store, log, false, "set_repository",
+		"Record where a plan's code lives, and the branch that work starts from.",
+		func(ctx context.Context, agent string, in repositoryIn) (any, error) {
+			if strings.TrimSpace(in.URL) == "" {
+				return nil, errors.New("url is required")
+			}
+			return outlined(store.SetRepository(ctx, agent, in.PlanID, in.Repository))
+		})
+	add(s, store, log, false, "add_link",
+		"Attach a link to a story or plan: the pull request, commits, issues, documents. Also works on finished stories. Adding the same address again updates its title.",
+		func(ctx context.Context, agent string, in addLinkIn) (any, error) {
+			return store.AddLink(ctx, agent, in.NewLink)
+		})
+	add(s, store, log, false, "remove_link", "Remove a link that is wrong. The history keeps it.",
+		func(ctx context.Context, agent string, in removeLinkIn) (any, error) {
+			return ok(store.RemoveLink(ctx, agent, in.LinkID))
+		})
+	add(s, store, log, false, "introduce_self",
+		"Say which program and model you are, so that your work is attributed to them. Call it once when you start, and again if your model changes.",
+		func(ctx context.Context, agent string, in introduceIn) (any, error) {
+			return ok(store.Introduce(ctx, agent, in.Program, in.Model))
+		})
 	add(s, store, log, false, "edit_story",
 		"Refine an unfinished story: change its title, goal or details, or add checks and tasks. Existing checks cannot be removed.",
 		func(ctx context.Context, agent string, in editStoryIn) (any, error) {
@@ -268,7 +316,7 @@ func addPlanTools(s *mcp.Server, store *core.Store, log *slog.Logger) {
 			return map[string]any{"plans": list}, err
 		})
 	add(s, store, log, true, "get_plan",
-		"Show a plan's waves and stories with their status. Use get_story for a story's full details.",
+		"Show a plan's waves and stories with their status, links and who worked on them. Use get_story for a story's full details.",
 		func(ctx context.Context, _ string, in planIn) (any, error) {
 			return outlined(store.Plan(ctx, in.PlanID))
 		})

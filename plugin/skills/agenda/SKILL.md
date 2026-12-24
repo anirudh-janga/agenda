@@ -15,6 +15,8 @@ agenda keeps plans for software work that takes days or months: planning, implem
 
 Pass the same `agent` name in every call. Your claims and messages belong to it. Use the name you were given. Otherwise pick a short lowercase role, such as `builder-1`, after checking `list_agents` so you do not take one in use.
 
+Then call `introduce_self` once with the program you run in and the exact model you are. Everything you do is attributed to them. If you were not told which model you are, say `unknown` rather than guess. Call it again if your model changes.
+
 ## Which skill
 
 | You want to | Use |

@@ -636,6 +636,7 @@ const helpText = `
  Acting
    a  p              activate or pause a plan; a makes a revision final
    u  v              unblock a story; record the result of a human check
+   L  R  x           add a link; set the repository; remove a link
    s                 start agents on a plan, wave, story or task
    o                 go to the tmux window of a story
    c  r  a           on messages: compose, reply, ack

@@ -49,17 +49,19 @@ const (
 
 // Plan is a goal broken into ordered waves.
 type Plan struct {
-	ID        int64     `json:"id"`
-	Title     string    `json:"title"`
-	Goal      string    `json:"goal"`
-	Context   string    `json:"context,omitempty"`
-	Kind      string    `json:"kind"`
-	Folder    string    `json:"folder,omitempty"` // where agents are started
-	Status    string    `json:"status"`
-	CreatedBy string    `json:"created_by"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
-	Waves     []*Wave   `json:"waves"`
+	ID         int64      `json:"id"`
+	Title      string     `json:"title"`
+	Goal       string     `json:"goal"`
+	Context    string     `json:"context,omitempty"`
+	Kind       string     `json:"kind"`
+	Folder     string     `json:"folder,omitempty"` // where agents are started
+	Status     string     `json:"status"`
+	CreatedBy  string     `json:"created_by"`
+	CreatedAt  time.Time  `json:"created_at"`
+	UpdatedAt  time.Time  `json:"updated_at"`
+	Waves      []*Wave    `json:"waves"`
+	Repository Repository `json:"repository,omitzero"`
+	Links      []*Link    `json:"links,omitempty"` // those of stories are with the story
 	// Revisions are in order, without their plans.
 	Revisions []*Revision `json:"revisions,omitempty"`
 }
@@ -91,6 +93,10 @@ type Story struct {
 	Acceptance    []*Check  `json:"acceptance_criteria"`
 	PostSuccess   []*Check  `json:"post_success_checks"`
 	Tasks         []*Task   `json:"tasks"`
+	Links         []*Link   `json:"links,omitempty"`
+	// Contributors are all agents that worked on it, in order. Assignee is only
+	// the one that holds it, or held it last.
+	Contributors []*Contributor `json:"worked_by,omitempty"`
 }
 
 // Check is an acceptance criterion or a post-success check.
@@ -105,11 +111,13 @@ type Check struct {
 
 // Task is one step inside a story.
 type Task struct {
-	ID      int64  `json:"id"`
-	Title   string `json:"title"`
-	Details string `json:"details,omitempty"`
-	Status  string `json:"status"`
-	Note    string `json:"note,omitempty"`
+	ID        int64     `json:"id"`
+	Title     string    `json:"title"`
+	Details   string    `json:"details,omitempty"`
+	Status    string    `json:"status"`
+	Note      string    `json:"note,omitempty"`
+	UpdatedBy string    `json:"updated_by,omitempty"`
+	UpdatedAt time.Time `json:"updated_at,omitzero"`
 }
 
 // Closed reports whether no work is left on the story.
@@ -173,12 +181,13 @@ func (p *Plan) State(w *Wave) string {
 // not the one that carries it out, and the work may be months away, so a plan
 // has to hold everything the worker needs to know.
 type NewPlan struct {
-	Title    string    `json:"title" jsonschema:"short name of the plan"`
-	Goal     string    `json:"goal" jsonschema:"the outcome that makes the whole plan worthwhile"`
-	Context  string    `json:"context,omitempty" jsonschema:"background every story shares: constraints, conventions, decisions already made, where things live"`
-	Kind     string    `json:"kind,omitempty" jsonschema:"the kind of software work, such as feature, bugfix, refactor, migration, infrastructure or operations; defaults to software"`
-	Waves    []NewWave `json:"waves" jsonschema:"ordered; a wave opens only when every story in the one before it is done or cancelled"`
-	Activate bool      `json:"activate,omitempty" jsonschema:"true to make stories claimable at once; otherwise the plan stays a draft to be reviewed"`
+	Title      string      `json:"title" jsonschema:"short name of the plan"`
+	Goal       string      `json:"goal" jsonschema:"the outcome that makes the whole plan worthwhile"`
+	Context    string      `json:"context,omitempty" jsonschema:"background every story shares: constraints, conventions, decisions already made, where things live"`
+	Kind       string      `json:"kind,omitempty" jsonschema:"the kind of software work, such as feature, bugfix, refactor, migration, infrastructure or operations; defaults to software"`
+	Repository *Repository `json:"repository,omitempty" jsonschema:"where the code lives"`
+	Waves      []NewWave   `json:"waves" jsonschema:"ordered; a wave opens only when every story in the one before it is done or cancelled"`
+	Activate   bool        `json:"activate,omitempty" jsonschema:"true to make stories claimable at once; otherwise the plan stays a draft to be reviewed"`
 }
 
 // NewWave describes a wave to create.
@@ -280,6 +289,11 @@ func (n *NewPlan) validate() error {
 	if required("kind", &n.Kind) != nil {
 		n.Kind = defaultKind
 	}
+	if n.Repository != nil {
+		if err := n.Repository.validate(); err != nil {
+			return err
+		}
+	}
 	return validateWaves(n.Waves)
 }
 
@@ -298,6 +312,11 @@ func (s *Store) CreatePlan(ctx context.Context, actor string, n NewPlan) (*Plan,
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, n.Title, n.Goal, n.Context, n.Kind, status, actor, now, now)
 		if err != nil {
 			return 0, err
+		}
+		if n.Repository != nil {
+			if err := setRepository(tx, id, *n.Repository); err != nil {
+				return 0, err
+			}
 		}
 		if err := insertWaves(tx, id, n.Waves); err != nil {
 			return 0, err
@@ -578,12 +597,12 @@ func loadPlans(tx *sql.Tx, where string, arg any) ([]*Plan, error) {
 	planByID := map[int64]*Plan{}
 	err := query(tx, func(r *sql.Rows) error {
 		p := &Plan{Waves: []*Wave{}}
-		if err := r.Scan(&p.ID, &p.Title, &p.Goal, &p.Context, &p.Kind, &p.Folder, &p.Status, &p.CreatedBy, millis{&p.CreatedAt}, millis{&p.UpdatedAt}); err != nil {
+		if err := r.Scan(&p.ID, &p.Title, &p.Goal, &p.Context, &p.Kind, &p.Folder, &p.Status, &p.CreatedBy, millis{&p.CreatedAt}, millis{&p.UpdatedAt}, &p.Repository.URL, &p.Repository.Branch); err != nil {
 			return err
 		}
 		plans, planByID[p.ID] = append(plans, p), p
 		return nil
-	}, `SELECT id, title, goal, context, kind, folder, status, created_by, created_at, updated_at
+	}, `SELECT id, title, goal, context, kind, folder, status, created_by, created_at, updated_at, repository, branch
 		FROM plans WHERE `+where+` ORDER BY id DESC`, arg)
 	if err != nil {
 		return nil, err
@@ -609,12 +628,12 @@ func loadPlans(tx *sql.Tx, where string, arg any) ([]*Plan, error) {
 	err = query(tx, func(r *sql.Rows) error {
 		var planID int64
 		v := &Revision{}
-		if err := r.Scan(&v.ID, &planID, &v.Number, &v.Author, &v.Summary, &v.Final, &v.Changes, millis{&v.CreatedAt}); err != nil {
+		if err := r.Scan(&v.ID, &planID, &v.Number, &v.Author, &v.Summary, &v.Final, &v.Changes, millis{&v.CreatedAt}, &v.Program, &v.Model); err != nil {
 			return err
 		}
 		planByID[planID].Revisions = append(planByID[planID].Revisions, v)
 		return nil
-	}, `SELECT id, plan_id, number, author, summary, final, plan <> '', created_at FROM revisions
+	}, `SELECT id, plan_id, number, author, summary, final, plan <> '', created_at, program, model FROM revisions
 		WHERE plan_id IN `+inPlans+` ORDER BY plan_id, number`, arg)
 	if err != nil {
 		return nil, err
@@ -676,12 +695,45 @@ func loadPlans(tx *sql.Tx, where string, arg any) ([]*Plan, error) {
 	err = query(tx, func(r *sql.Rows) error {
 		var storyID int64
 		t := &Task{}
-		if err := r.Scan(&t.ID, &storyID, &t.Title, &t.Details, &t.Status, &t.Note); err != nil {
+		if err := r.Scan(&t.ID, &storyID, &t.Title, &t.Details, &t.Status, &t.Note, &t.UpdatedBy, millis{&t.UpdatedAt}); err != nil {
 			return err
 		}
 		storyByID[storyID].Tasks = append(storyByID[storyID].Tasks, t)
 		return nil
-	}, `SELECT id, story_id, title, details, status, note FROM tasks
+	}, `SELECT id, story_id, title, details, status, note, updated_by, updated_at FROM tasks
 		WHERE story_id IN `+inStories+` ORDER BY story_id, position`, arg)
+	if err != nil {
+		return nil, err
+	}
+
+	err = query(tx, func(r *sql.Rows) error {
+		var storyID int64
+		c := &Contributor{}
+		if err := r.Scan(&storyID, &c.Agent, &c.Program, &c.Model, &c.Completed, millis{&c.From}, millis{&c.To}); err != nil {
+			return err
+		}
+		storyByID[storyID].Contributors = append(storyByID[storyID].Contributors, c)
+		return nil
+	}, `SELECT story_id, actor, program, model, MAX(kind = 'story_verifying'), MIN(at), MAX(at) FROM activity
+		WHERE story_id IN `+inStories+` AND `+worked+`
+		GROUP BY story_id, actor, program, model ORDER BY story_id, MIN(id)`, arg)
+	if err != nil {
+		return nil, err
+	}
+
+	err = query(tx, func(r *sql.Rows) error {
+		var planID int64
+		l := &Link{}
+		if err := r.Scan(&l.ID, &planID, &l.StoryID, &l.Kind, &l.Title, &l.URL, &l.AddedBy, millis{&l.AddedAt}); err != nil {
+			return err
+		}
+		if st := storyByID[l.StoryID]; st != nil {
+			st.Links = append(st.Links, l)
+		} else {
+			planByID[planID].Links = append(planByID[planID].Links, l)
+		}
+		return nil
+	}, `SELECT id, plan_id, COALESCE(story_id, 0), kind, title, url, added_by, added_at FROM links
+		WHERE plan_id IN `+inPlans+` ORDER BY id`, arg)
 	return plans, err
 }

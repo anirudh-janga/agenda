@@ -20,6 +20,10 @@ const (
 	taskKey  = 't'
 	humanKey = 'h' // with a path for its parts and steps: "h7/setup/0"
 
+	linkKey = 'l'
+	// linksKey is the row that holds the repository and links of a plan, by its
+	// ID.
+	linksKey = 'L'
 	// revisionsKey is the row that holds all revisions of a plan, by its ID.
 	revisionsKey = 'R'
 	// Rows inside a revision add a path to its key: "r7/critique", "r7/0" for
@@ -108,6 +112,7 @@ func (p *plans) rows(a *app) []row {
 			continue
 		}
 		rows = append(rows, revisionRows(a, plan)...)
+		rows = append(rows, planLinkRows(a, plan)...)
 		for _, w := range plan.Waves {
 			closed, total := w.Progress()
 			key, style := makeKey(waveKey, w.ID), plain
@@ -122,9 +127,9 @@ func (p *plans) rows(a *app) []row {
 			}
 			for _, st := range w.Stories {
 				key := makeKey(storyKey, st.ID)
-				rows = append(rows, row{key: key, depth: 2, branch: len(st.Tasks) > 0,
+				rows = append(rows, row{key: key, depth: 2, branch: len(st.Tasks)+len(st.Links) > 0,
 					mark: glyph(st.Status), title: style.Render(oneLine(st.Title)),
-					facts: dots(state(st.Status), oneLine(st.Assignee), a.windowFact(st), tasksDone(st), oneLine(st.BlockedReason))})
+					facts: dots(state(st.Status), oneLine(holder(st)), a.windowFact(st), tasksDone(st), linked(st.Links), oneLine(st.BlockedReason))})
 				if !a.isOpen(key) {
 					continue
 				}
@@ -132,6 +137,9 @@ func (p *plans) rows(a *app) []row {
 					rows = append(rows, row{key: makeKey(taskKey, t.ID), depth: 3,
 						mark: glyph(t.Status), title: style.Render(oneLine(t.Title)),
 						facts: dots(state(t.Status), oneLine(t.Note))})
+				}
+				for _, l := range st.Links {
+					rows = append(rows, linkRow(l, 3))
 				}
 			}
 			for _, c := range w.HumanChecks {
@@ -166,7 +174,7 @@ func revisionRows(a *app, plan *core.Plan) []row {
 		key := makeKey(revisionKey, r.ID)
 		rows = append(rows, row{key: key, depth: 2, branch: r.Changes,
 			mark: revisionMark(r), title: fmt.Sprintf("Revision %d", r.Number),
-			facts: dots(revisionKind(r), oneLine(r.Author), oneLine(r.Summary))})
+			facts: dots(revisionKind(r), oneLine(r.By()), oneLine(r.Summary))})
 		n := a.data.contents[r.ID]
 		if n == nil || !a.isOpen(key) {
 			continue
@@ -433,6 +441,12 @@ func (p *plans) key(a *app, key, selected string) tea.Cmd {
 		return cmd
 	case "v":
 		return a.checkForm(selected)
+	case "L":
+		return a.linkForm(selected)
+	case "R":
+		return a.repositoryForm(selected)
+	case "x":
+		return a.removeLink(selected)
 	case "s":
 		return a.startForm(selected)
 	case "o":
@@ -480,6 +494,7 @@ func (p *plans) key(a *app, key, selected string) tea.Cmd {
 		})
 		for _, plan := range a.data.plans {
 			p.open[makeKey(planKey, plan.ID)] = key == "E"
+			p.open[makeKey(linksKey, plan.ID)] = key == "E"
 			for _, w := range plan.Waves {
 				p.open[makeKey(waveKey, w.ID)] = key == "E"
 				for _, c := range w.HumanChecks {
@@ -497,8 +512,12 @@ func (p *plans) key(a *app, key, selected string) tea.Cmd {
 // find returns the plan a row belongs to, and the story if it is within one.
 func (a *app) find(key string) (*core.Plan, *core.Story) {
 	kind, id := parseKey(key)
+	if kind == linkKey {
+		plan, st, _ := a.findLink(id)
+		return plan, st
+	}
 	for _, plan := range a.data.plans {
-		if kind == planKey && plan.ID == id {
+		if (kind == planKey || kind == linksKey) && plan.ID == id {
 			return plan, nil
 		}
 		for _, r := range plan.Revisions {
@@ -544,7 +563,18 @@ func (p *plans) detail(a *app, key string, d *doc) {
 		}
 		return
 	}
+	if kind == linkKey {
+		if _, st, l := a.findLink(id); l != nil {
+			linkDetail(a, st, l, d)
+		}
+		return
+	}
 	for _, plan := range a.data.plans {
+		if kind == linksKey && plan.ID == id {
+			d.text(bold, plan.Title)
+			listLinks(plan.Repository, plan.Links, d)
+			return
+		}
 		if kind == planKey && plan.ID == id {
 			p.planDetail(a, plan, d)
 			return
@@ -566,7 +596,7 @@ func (p *plans) detail(a *app, key string, d *doc) {
 				}
 				for _, t := range st.Tasks {
 					if kind == taskKey && t.ID == id {
-						p.taskDetail(st, t, d)
+						p.taskDetail(a, st, t, d)
 						return
 					}
 				}
@@ -582,6 +612,7 @@ func (p *plans) planDetail(a *app, plan *core.Plan, d *doc) {
 	d.facts(bar(closed, total, min(30, d.width/2)), progress(closed, total))
 	d.section("Goal", plan.Goal)
 	d.section("Context", plan.Context)
+	listLinks(plan.Repository, plan.Links, d)
 	d.heading("Waves")
 	for _, w := range plan.Waves {
 		closed, total := w.Progress()
@@ -598,7 +629,7 @@ func listRevisions(a *app, plan *core.Plan, d *doc) {
 	}
 	d.heading("Revisions")
 	for _, r := range plan.Revisions {
-		d.entry(revisionMark(r), fmt.Sprintf("Revision %d", r.Number), revisionKind(r), r.Author, ago(r.CreatedAt, a.now), r.Summary)
+		d.entry(revisionMark(r), fmt.Sprintf("Revision %d", r.Number), revisionKind(r), r.By(), ago(r.CreatedAt, a.now), r.Summary)
 	}
 }
 
@@ -618,7 +649,7 @@ func (p *plans) revisionDetail(a *app, plan *core.Plan, r *core.Revision, key st
 		revisedWave(r, wave, d)
 	default:
 		d.text(bold, fmt.Sprintf("Revision %d of %s", r.Number, plan.Title))
-		d.facts(revisionKind(r), oneLine(r.Author), ago(r.CreatedAt, a.now))
+		d.facts(revisionKind(r), oneLine(r.By()), ago(r.CreatedAt, a.now))
 		if plan.UnderReview() && r.Changes {
 			d.text(dim, "Press a to make it the final plan.")
 		}
@@ -754,10 +785,25 @@ func (p *plans) storyDetail(a *app, st *core.Story, d *doc) {
 	}
 	d.section("Goal", st.Goal)
 	d.section("Result", st.Summary)
+	if len(st.Contributors) > 0 {
+		d.heading("Worked on by")
+		for _, c := range st.Contributors {
+			result := ""
+			if c.Completed {
+				result = "handed in the result"
+			}
+			d.entry(cyan.Render("▪"), c.String(), result, "last active "+ago(c.To, a.now))
+		}
+	}
+	listLinks(core.Repository{}, st.Links, d)
 	checks := func(title string, list []*core.Check) {
 		d.heading(title)
 		for _, c := range list {
-			d.entry(glyph(c.Status), c.Text, word(c.Status), c.Evidence)
+			by := ""
+			if c.CheckedBy != "" {
+				by = "by " + c.CheckedBy
+			}
+			d.entry(glyph(c.Status), c.Text, word(c.Status), c.Evidence, by)
 		}
 	}
 	checks("Acceptance criteria", st.Acceptance)
@@ -772,12 +818,21 @@ func (p *plans) storyDetail(a *app, st *core.Story, d *doc) {
 	p.activity(a, makeKey(storyKey, st.ID), d)
 }
 
-func (p *plans) taskDetail(st *core.Story, t *core.Task, d *doc) {
+func (p *plans) taskDetail(a *app, st *core.Story, t *core.Task, d *doc) {
 	d.text(bold, t.Title)
 	d.facts(glyph(t.Status)+" "+state(t.Status), fmt.Sprintf("task %d", t.ID))
 	d.section("Details", t.Details)
 	d.section("Note", t.Note)
 	d.section("Part of", st.Title)
+	if t.UpdatedBy != "" {
+		by := t.UpdatedBy
+		for _, c := range st.Contributors {
+			if c.Agent == t.UpdatedBy && !t.UpdatedAt.Before(c.From) {
+				by = c.String()
+			}
+		}
+		d.text(dim, fmt.Sprintf("\nLast changed by %s · %s", by, ago(t.UpdatedAt, a.now)))
+	}
 }
 
 // activity adds the history, once the history of this row has been loaded.
@@ -791,6 +846,6 @@ func (p *plans) activity(a *app, key string, d *doc) {
 		if e.Kind == "note" {
 			mark = cyan.Render("◇")
 		}
-		d.entry(mark, e.Text, oneLine(e.Actor)+dot+ago(e.At, a.now))
+		d.entry(mark, e.Text, oneLine(e.By())+dot+ago(e.At, a.now))
 	}
 }

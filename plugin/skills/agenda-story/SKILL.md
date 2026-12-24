@@ -9,7 +9,9 @@ description: Claim an agenda story and carry it to done, with evidence for each 
 
 Call `claim_story`. With no arguments it gives you the next one available, or the one you already hold. Pass `story_id` for a particular one.
 
-Read the whole brief before starting: the plan's context, the story's details, and the notes from earlier workers. Notes are newer than the plan, so where they disagree, trust the notes.
+If the brief asks you to, call `introduce_self` with your program and model first.
+
+Read the whole brief before starting: the plan's context, the story's details, the repository, and the notes from earlier workers. Notes are newer than the plan, so where they disagree, trust the notes.
 
 ## 2. Do the work
 
@@ -26,6 +28,8 @@ Record a failure as a failure. If a criterion turns out to be wrong, say so to t
 ## 4. Complete
 
 Call `complete_story` with a summary for someone who was not there: what was done and where the result is. If it is refused, it lists what is missing.
+
+Attach what you produced with `add_link` and the `story_id`: the pull request, the commits if there is none, and any document or issue that belongs to it. Leave passwords and tokens out of addresses. `remove_link` takes back a wrong one.
 
 ## 5. Try it in the real world
 

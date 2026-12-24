@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -169,6 +170,36 @@ func TestHumanChecksOverHTTP(t *testing.T) {
 	if len(checks) != 2 || first["title"] != "It spins" || first["status"] != "pending" || first["setup"].([]any)[0] != "npm run dev" {
 		t.Errorf("unexpected checks %v", checks)
 	}
+}
+
+func TestLinksAndAttributionOverHTTP(t *testing.T) {
+	ann := connect(t, serve(t, "").URL+"/mcp?agent=ann")
+	ann.ok("create_plan", object{"title": "Globe", "goal": "g", "activate": true, "repository": object{"url": "https://github.com/o/r", "branch": "main"},
+		"waves": []object{{"title": "One", "stories": []object{{
+			"title": "First", "goal": "g", "details": "d", "acceptance_criteria": []string{"a"}, "post_success_checks": []string{"p"}}}}}})
+	brief := ann.ok("claim_story", object{})
+	if brief["repository"].(object)["branch"] != "main" || !strings.Contains(fmt.Sprint(brief), "introduce_self") {
+		t.Errorf("unexpected brief %v", brief)
+	}
+	ann.ok("introduce_self", object{"program": "claude", "model": "opus"})
+	if brief = ann.ok("claim_story", object{}); strings.Contains(fmt.Sprint(brief), "introduce_self") {
+		t.Errorf("still asked to introduce itself: %v", brief)
+	}
+	ann.refused("add_link", object{"story_id": 1, "url": "https://me:secret@example.com/x"}, "passwords")
+	link := ann.ok("add_link", object{"story_id": 1, "url": "https://github.com/o/r/pull/7"})
+	if link["kind"] != "pull_request" || link["added_by"] != "ann" {
+		t.Errorf("unexpected link %v", link)
+	}
+	plan := ann.ok("get_plan", object{"plan_id": 1})
+	st := plan["waves"].([]any)[0].(object)["stories"].([]any)[0].(object)
+	by := st["worked_by"].([]any)[0].(object)
+	if by["agent"] != "ann" || by["program"] != "claude" || by["model"] != "opus" || len(st["links"].([]any)) != 1 {
+		t.Errorf("unexpected story %v", st)
+	}
+	ann.ok("remove_link", object{"link_id": link["id"]})
+	ann.refused("remove_link", object{"link_id": link["id"]}, "")
+	ann.refused("set_repository", object{"plan_id": 1, "url": ""}, "url is required")
+	ann.ok("set_repository", object{"plan_id": 1, "url": "git@github.com:o/other.git"})
 }
 
 func TestMessagesOverHTTP(t *testing.T) {
