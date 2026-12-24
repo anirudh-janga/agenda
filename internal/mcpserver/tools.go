@@ -66,6 +66,7 @@ func addTools(s *mcp.Server, o Options) {
 // outline is a plan without the long texts, to save the reader's context.
 type outline struct {
 	ID         int64           `json:"id"`
+	Code       string          `json:"code"`
 	Title      string          `json:"title"`
 	Goal       string          `json:"goal"`
 	Context    string          `json:"context,omitempty"`
@@ -103,7 +104,7 @@ type storyOutline struct {
 
 func summarize(p *core.Plan) outline {
 	closed, total := p.Progress()
-	o := outline{ID: p.ID, Title: p.Title, Goal: p.Goal, Kind: p.Kind, Status: p.Status, Repository: p.Repository,
+	o := outline{ID: p.ID, Code: p.Code, Title: p.Title, Goal: p.Goal, Kind: p.Kind, Status: p.Status, Repository: p.Repository,
 		Progress: fmt.Sprintf("%d of %d stories finished", closed, total)}
 	if final := p.Final(); final != nil {
 		o.Review = fmt.Sprintf("final since revision %d", final.Number)

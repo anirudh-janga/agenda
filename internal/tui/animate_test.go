@@ -52,11 +52,11 @@ func TestClosedRowsMoveForWhatIsInThem(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.refresh()
-	h.see("▾ ● Alpha", "▸ ⠋ 1. Wave")
+	h.see("▾ ● ALP Alpha", "▸ ⠋ 1. Wave")
 	h.press("left") // close the plan
-	h.see("▸ ⠋ Alpha")
+	h.see("▸ ⠋ ALP Alpha")
 	h.press("E")
-	h.see("▾ ● Alpha", "▾ ● 1. Wave", "⠋ "+one)
+	h.see("▾ ● ALP Alpha", "▾ ● 1. Wave", "⠋ "+one)
 }
 
 func TestVerifyingMoves(t *testing.T) {

@@ -121,7 +121,7 @@ func TestStoryOverHTTP(t *testing.T) {
 		t.Errorf("the brief is not self-contained: %v", brief)
 	}
 	outline := worker.ok("get_plan", object{"agent": "worker", "plan_id": plan["id"]})["waves"].([]any)[0].(object)["stories"].([]any)[0].(object)
-	if code, _ := st["code"].(string); len(code) != 3 || outline["code"] != code {
+	if code, _ := st["code"].(string); plan["code"] == "" || code != fmt.Sprint(plan["code"], "-1") || outline["code"] != code {
 		t.Errorf("the story has the code %v, and %v in the outline of its plan", st["code"], outline["code"])
 	}
 	id := st["id"]

@@ -71,7 +71,7 @@ func (a *app) startForm(selected string) tea.Cmd {
 	if err != nil {
 		return a.do("", func() error { return err })
 	}
-	title := "Start " + oneLine(plan.Title)
+	title := "Start " + planName(plan)
 	switch {
 	case kind == taskKey:
 		title = fmt.Sprintf("Start only task %d of %s", id, storyName(st))

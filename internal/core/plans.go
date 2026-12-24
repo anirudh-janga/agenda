@@ -1,6 +1,7 @@
 package core
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -49,7 +50,9 @@ const (
 
 // Plan is a goal broken into ordered waves.
 type Plan struct {
-	ID         int64      `json:"id"`
+	ID int64 `json:"id"`
+	// Code is three letters, made from the first title, that no other plan has.
+	Code       string     `json:"code"`
 	Title      string     `json:"title"`
 	Goal       string     `json:"goal"`
 	Context    string     `json:"context,omitempty"`
@@ -80,7 +83,7 @@ type Wave struct {
 // Story is the unit of work an agent claims.
 type Story struct {
 	ID int64 `json:"id"`
-	// Code is three letters that no other story of the plan has.
+	// Code is the code of the plan and the number of the story in it: "MTP-3".
 	Code          string    `json:"code"`
 	Position      int       `json:"position"`
 	Title         string    `json:"title"`
@@ -355,6 +358,9 @@ func (s *Store) CreatePlan(ctx context.Context, actor string, n NewPlan) (*Plan,
 		if err != nil {
 			return 0, err
 		}
+		if err := nameNewPlans(tx); err != nil {
+			return 0, err
+		}
 		if n.Repository != nil {
 			if err := setRepository(tx, id, *n.Repository); err != nil {
 				return 0, err
@@ -564,13 +570,9 @@ func insertWaves(tx *sql.Tx, planID int64, waves []NewWave) error {
 }
 
 func insertStory(tx *sql.Tx, waveID int64, n NewStory) (int64, error) {
-	code, err := newCode(tx, waveID)
-	if err != nil {
-		return 0, err
-	}
-	id, err := insert(tx, `INSERT INTO stories (wave_id, position, title, goal, details, code)
-		VALUES (?1, (SELECT COALESCE(MAX(position), 0) + 1 FROM stories WHERE wave_id = ?1), ?2, ?3, ?4, ?5)`,
-		waveID, n.Title, n.Goal, n.Details, code)
+	id, err := insert(tx, `INSERT INTO stories (wave_id, position, title, goal, details)
+		VALUES (?1, (SELECT COALESCE(MAX(position), 0) + 1 FROM stories WHERE wave_id = ?1), ?2, ?3, ?4)`,
+		waveID, n.Title, n.Goal, n.Details)
 	if err != nil {
 		return 0, err
 	}
@@ -635,6 +637,19 @@ func loadPlan(tx *sql.Tx, id int64) (*Plan, error) {
 	return plans[0], nil
 }
 
+// numberStories sets the codes of the stories. They count in the order in which
+// stories were added, so that new ones do not change the codes of the others.
+func (p *Plan) numberStories() {
+	var stories []*Story
+	for _, w := range p.Waves {
+		stories = append(stories, w.Stories...)
+	}
+	slices.SortFunc(stories, func(a, b *Story) int { return cmp.Compare(a.ID, b.ID) })
+	for i, st := range stories {
+		st.Code = fmt.Sprintf("%s-%d", p.Code, i+1)
+	}
+}
+
 // loadPlans builds the trees of every plan matching where, a condition on the
 // plans table with a single parameter.
 func loadPlans(tx *sql.Tx, where string, arg any) ([]*Plan, error) {
@@ -642,12 +657,12 @@ func loadPlans(tx *sql.Tx, where string, arg any) ([]*Plan, error) {
 	planByID := map[int64]*Plan{}
 	err := query(tx, func(r *sql.Rows) error {
 		p := &Plan{Waves: []*Wave{}}
-		if err := r.Scan(&p.ID, &p.Title, &p.Goal, &p.Context, &p.Kind, &p.Folder, &p.Status, &p.CreatedBy, millis{&p.CreatedAt}, millis{&p.UpdatedAt}, &p.Repository.URL, &p.Repository.Branch); err != nil {
+		if err := r.Scan(&p.ID, &p.Code, &p.Title, &p.Goal, &p.Context, &p.Kind, &p.Folder, &p.Status, &p.CreatedBy, millis{&p.CreatedAt}, millis{&p.UpdatedAt}, &p.Repository.URL, &p.Repository.Branch); err != nil {
 			return err
 		}
 		plans, planByID[p.ID] = append(plans, p), p
 		return nil
-	}, `SELECT id, title, goal, context, kind, folder, status, created_by, created_at, updated_at, repository, branch
+	}, `SELECT id, code, title, goal, context, kind, folder, status, created_by, created_at, updated_at, repository, branch
 		FROM plans WHERE `+where+` ORDER BY id DESC`, arg)
 	if err != nil {
 		return nil, err
@@ -704,20 +719,24 @@ func loadPlans(tx *sql.Tx, where string, arg any) ([]*Plan, error) {
 	err = query(tx, func(r *sql.Rows) error {
 		var waveID int64
 		s := &Story{Acceptance: []*Check{}, PostSuccess: []*Check{}, Tasks: []*Task{}}
-		if err := r.Scan(&s.ID, &s.Code, &waveID, &s.Position, &s.Title, &s.Goal, &s.Details, &s.Status, &s.Assignee,
+		if err := r.Scan(&s.ID, &waveID, &s.Position, &s.Title, &s.Goal, &s.Details, &s.Status, &s.Assignee,
 			&s.BlockedReason, &s.Summary, millis{&s.StartedAt}, millis{&s.CompletedAt}, &s.AgentGone); err != nil {
 			return err
 		}
 		storyByID[s.ID] = s
 		waveByID[waveID].Stories = append(waveByID[waveID].Stories, s)
 		return nil
-	}, `SELECT id, code, wave_id, position, title, goal, details, status, assignee, blocked_reason, summary, started_at, completed_at,
+	}, `SELECT id, wave_id, position, title, goal, details, status, assignee, blocked_reason, summary, started_at, completed_at,
 			status IN ('in_progress', 'verifying') AND COALESCE(
 				(SELECT closed_at FROM windows WHERE story_id = stories.id AND agent = assignee ORDER BY windows.id DESC LIMIT 1)
 				>= COALESCE((SELECT last_seen FROM agents WHERE name = assignee), 0), FALSE)
 		FROM stories WHERE wave_id IN `+inWaves+` ORDER BY wave_id, position`, arg)
 	if err != nil {
 		return nil, err
+	}
+
+	for _, p := range plans {
+		p.numberStories()
 	}
 
 	inStories := "(SELECT id FROM stories WHERE wave_id IN " + inWaves + ")"

@@ -22,7 +22,7 @@ const instructions = `agenda holds long-running plans for software projects, fro
 
 A plan has ordered waves, a wave has stories that can be done in parallel, and a story has tasks, acceptance criteria and post-success checks. The agent that wrote a plan is usually not the one doing the work, so everything needed is in the story.
 
-A story also has a code, three letters such as KTX that are unique in its plan. The person sees it in the UI, so name stories by code when you talk to them. Tools take the numeric id.
+Every plan has a code, such as MTP, and its stories are MTP-1, MTP-2 and so on. The person sees these in the UI, so use them when you talk to them. Tools take the numeric id.
 
 Use one stable, lowercase agent name in every call. Your claims and messages belong to it.
 

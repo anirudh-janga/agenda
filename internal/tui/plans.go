@@ -110,7 +110,7 @@ func (p *plans) rows(a *app) []row {
 			mark = a.planMark(plan)
 		}
 		rows = append(rows, row{key: key, branch: true,
-			mark: mark, title: bold.Render(oneLine(plan.Title)),
+			mark: mark, title: dim.Render(plan.Code) + " " + bold.Render(oneLine(plan.Title)),
 			facts: dots(state(plan.Status), bar(closed, total, 8), progress(closed, total), oneLine(plan.Kind), review(plan), needsYou(plan.NeedsPerson()))})
 		if !a.isOpen(key) {
 			continue
@@ -408,7 +408,7 @@ func (a *app) finalForm(id int64) tea.Cmd {
 	}
 	latest := len(plan.Revisions)
 	var cmd tea.Cmd
-	a.form, cmd = newForm(fmt.Sprintf("Make revision %d of %s final", r.Number, oneLine(plan.Title)),
+	a.form, cmd = newForm(fmt.Sprintf("Make revision %d of %s final", r.Number, planName(plan)),
 		"It replaces the draft, and the plan takes no more revisions. You can add why.",
 		func(_ []string, why string) tea.Cmd {
 			return a.do(fmt.Sprintf("Revision %d is now the final plan. Press a on the plan to activate it.", r.Number), func() error {
@@ -423,6 +423,9 @@ func (a *app) finalForm(id int64) tea.Cmd {
 func progress(closed, total int) string {
 	return fmt.Sprintf("%d of %s", closed, count(total, "story"))
 }
+
+// planName is what people call a plan: its code and its title.
+func planName(p *core.Plan) string { return p.Code + " " + oneLine(p.Title) }
 
 // storyName is what people call a story: its code and its title.
 func storyName(st *core.Story) string { return st.Code + " " + oneLine(st.Title) }
@@ -450,7 +453,7 @@ func (p *plans) key(a *app, key, selected string) tea.Cmd {
 	case "a", "p":
 		status := map[string]string{"a": core.PlanActive, "p": core.PlanPaused}[key]
 		if plan, _ := a.find(selected); plan != nil {
-			return a.do(fmt.Sprintf("%s is now %s", oneLine(plan.Title), status), func() error {
+			return a.do(fmt.Sprintf("%s is now %s", planName(plan), status), func() error {
 				_, err := a.Store.SetPlanStatus(a.ctx, core.User, plan.ID, status)
 				return err
 			})
@@ -642,7 +645,7 @@ func (p *plans) detail(a *app, key string, d *doc) {
 func (p *plans) planDetail(a *app, plan *core.Plan, d *doc) {
 	closed, total := plan.Progress()
 	d.text(bold, plan.Title)
-	d.facts(a.planMark(plan)+" "+state(plan.Status), fmt.Sprintf("plan %d", plan.ID), oneLine(plan.Kind), review(plan), oneLine(plan.Folder))
+	d.facts(a.planMark(plan)+" "+state(plan.Status), plan.Code, fmt.Sprintf("plan %d", plan.ID), oneLine(plan.Kind), review(plan), oneLine(plan.Folder))
 	d.facts(bar(closed, total, min(30, d.width/2)), progress(closed, total))
 	d.section("Goal", plan.Goal)
 	d.section("Context", plan.Context)

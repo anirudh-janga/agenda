@@ -134,6 +134,11 @@ func (s *Store) migrate(ctx context.Context) error {
 				return fmt.Errorf("%s: %w", name, err)
 			}
 		}
+		if version < len(files) {
+			if err := nameNewPlans(tx); err != nil { // those from before plans had codes
+				return err
+			}
+		}
 		_, err := tx.Exec(fmt.Sprintf("PRAGMA user_version = %d", len(files)))
 		return err
 	})

@@ -138,7 +138,7 @@ func TestTreeOpensDownToATask(t *testing.T) {
 	st := h.create(newPlan("Alpha", "story one")).Waves[0].Stories[0]
 	h.see("Alpha", "0 of 1 story", "1. Wave of Alpha", "open · 0 of 1 story")
 	h.press("j", "right", "j")
-	h.see("▸ ○ " + st.Code + " story one")
+	h.see("● ALP Alpha", "▸ ○ ALP-1 story one")
 	h.hide("details of story one")
 	h.press("d")
 	h.see("details of story one", "Acceptance criteria", "Post-success checks", "esc close", fmt.Sprintf("%s · story %d", st.Code, st.ID))
@@ -545,7 +545,7 @@ func TestAdoptingARevision(t *testing.T) {
 	h.see("story in revision 2", "details of third", "Acceptance criteria", "criterion", "real test", "task of third")
 	h.wellFormed()
 	h.press("d", "a")
-	h.see("Make revision 2 of Alpha final")
+	h.see("Make revision 2 of ALP Alpha final")
 	h.wellFormed()
 	h.press("ctrl+s")
 	h.see("Revision 2 is now the final plan", "Better", "Revision 4", "0 of 2 stories")
