@@ -778,7 +778,7 @@ func TestHeaderCountsActiveAgents(t *testing.T) {
 	h.see("2 agents active ● 127.0.0.1:7777")
 	h.Update(tea.WindowSizeMsg{Width: 70, Height: 24})
 	h.see("4 Logs", "2 agents active ●")
-	h.hide("127.0.0.1:7777")
+	h.hide("● 127.0.0.1:7777")
 	h.wellFormed()
 
 	h.data.agents[0].LimitedUntil = h.now.Add(time.Hour)
