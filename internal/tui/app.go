@@ -31,6 +31,8 @@ type Options struct {
 	Problem func() string
 	// Theme is "light", "dark", or "auto" to ask the terminal.
 	Theme string
+	// Animate moves the marks of what is under way.
+	Animate bool
 }
 
 // Run shows the interface until the user quits.
@@ -137,6 +139,9 @@ type app struct {
 	data    data
 	loaded  bool
 	err     error
+
+	frame     int  // of everything that moves
+	animating bool // the next frame is on its way
 }
 
 // data is one consistent-enough picture of the database.
@@ -185,7 +190,7 @@ func newApp(ctx context.Context, o Options) *app {
 	return a
 }
 
-func (a *app) Init() tea.Cmd { return tea.Batch(a.askBackground(), a.load(), a.tick()) }
+func (a *app) Init() tea.Cmd { return tea.Batch(a.askBackground(), a.load(), a.tick(), a.animate()) }
 
 // askBackground asks the terminal for its background color, unless the user
 // has already said which theme they want.
@@ -318,6 +323,11 @@ func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err == nil {
 			a.data, a.loaded = msg.data, true
 		}
+		cmd = a.animate()
+	case frameMsg:
+		a.frame++
+		a.animating = false
+		cmd = a.animate()
 	case attachMsg:
 		return a, tea.ExecProcess(msg.cmd, func(err error) tea.Msg { return doneMsg{"Back from tmux", err} })
 	case doneMsg:
@@ -489,7 +499,7 @@ func (a *app) render() string {
 	case a.width < 30 || a.height < 8:
 		return fit("agenda needs a bigger window", a.width)
 	case !a.loaded && a.err == nil:
-		return "Loading…"
+		return a.wait("Loading…")
 	}
 	body := a.body()
 	if a.form != nil {
@@ -536,6 +546,9 @@ func (a *app) footer() string {
 	}
 	if a.data.problem != "" && a.form == nil {
 		return fit(red.Render(" "+oneLine(a.data.problem)), a.width)
+	}
+	if a.form != nil && a.form.sending {
+		return fit(" "+a.wait("Sending…"), a.width)
 	}
 	if a.form != nil {
 		return fit(dim.Render(" ctrl+s send  tab next field  esc cancel"), a.width)
@@ -654,6 +667,7 @@ const helpText = `
 
  Marks
    ○ to do   ◐ in progress   ◎ verifying   ✓ done
+   ⠹ or a pulsing ◎  an agent is working on it now
    ✗ blocked or failed   – cancelled or skipped
    ◌ draft plan   ● active plan   ‖ paused plan
 

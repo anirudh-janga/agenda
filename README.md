@@ -236,6 +236,7 @@ The logs show what the server does, such as every tool that an agent calls. They
 | `launch.tmux` | `tmux` | The tmux command; use a full path if agenda cannot find it |
 | `tui.refresh` | `1s` | How often the UI reads the database |
 | `tui.theme` | `auto` | `light` or `dark` if your terminal does not report its background |
+| `tui.animations` | `true` | Move the marks of work that is under way; `false` keeps the screen still |
 
 The plugin connects to the default address without a token. If you change either, add the server to your client by hand. The server speaks plain HTTP, so put it behind TLS before exposing it to a network.
 

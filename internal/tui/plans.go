@@ -132,14 +132,14 @@ func (p *plans) rows(a *app) []row {
 			for _, st := range w.Stories {
 				key := makeKey(storyKey, st.ID)
 				rows = append(rows, row{key: key, depth: 2, branch: len(st.Tasks)+len(st.Links) > 0,
-					mark: glyph(st.Status), title: style.Render(oneLine(st.Title)),
+					mark: a.storyMark(st), title: style.Render(oneLine(st.Title)),
 					facts: dots(state(st.Status), oneLine(holder(st)), a.windowFact(st), agentGone(st), tasksDone(st), linked(st.Links), oneLine(st.BlockedReason))})
 				if !a.isOpen(key) {
 					continue
 				}
 				for _, t := range st.Tasks {
 					rows = append(rows, row{key: makeKey(taskKey, t.ID), depth: 3,
-						mark: glyph(t.Status), title: style.Render(oneLine(t.Title)),
+						mark: a.taskMark(st, t), title: style.Render(oneLine(t.Title)),
 						facts: dots(state(t.Status), oneLine(t.Note))})
 				}
 				for _, l := range st.Links {
@@ -609,7 +609,7 @@ func (p *plans) detail(a *app, key string, d *doc) {
 		}
 		for _, w := range plan.Waves {
 			if kind == waveKey && w.ID == id {
-				p.waveDetail(plan, w, d)
+				p.waveDetail(a, plan, w, d)
 				return
 			}
 			for _, st := range w.Stories {
@@ -778,7 +778,7 @@ func revisedTasks(st *core.NewStory) string {
 	return count(len(st.Tasks), "task")
 }
 
-func (p *plans) waveDetail(plan *core.Plan, w *core.Wave, d *doc) {
+func (p *plans) waveDetail(a *app, plan *core.Plan, w *core.Wave, d *doc) {
 	d.text(bold, w.Title)
 	closed, total := w.Progress()
 	d.facts(glyph(plan.State(w))+" "+state(plan.State(w)), fmt.Sprintf("wave %d of %d", w.Position, len(plan.Waves)), progress(closed, total))
@@ -788,7 +788,7 @@ func (p *plans) waveDetail(plan *core.Plan, w *core.Wave, d *doc) {
 	d.section("Goal", w.Goal)
 	d.heading("Stories")
 	for _, st := range w.Stories {
-		d.entry(glyph(st.Status), st.Title, word(st.Status), st.Assignee, tasksDone(st))
+		d.entry(a.storyMark(st), st.Title, word(st.Status), st.Assignee, tasksDone(st))
 		d.item("  ", dim, st.Goal)
 	}
 	if len(w.HumanChecks) > 0 {
@@ -801,7 +801,7 @@ func (p *plans) waveDetail(plan *core.Plan, w *core.Wave, d *doc) {
 
 func (p *plans) storyDetail(a *app, st *core.Story, d *doc) {
 	d.text(bold, st.Title)
-	d.facts(glyph(st.Status)+" "+state(st.Status), fmt.Sprintf("story %d", st.ID), oneLine(st.Assignee), a.windowFact(st), agentGone(st), tasksDone(st))
+	d.facts(a.storyMark(st)+" "+state(st.Status), fmt.Sprintf("story %d", st.ID), oneLine(st.Assignee), a.windowFact(st), agentGone(st), tasksDone(st))
 	if st.BlockedReason != "" {
 		d.heading("Blocked")
 		d.text(red, st.BlockedReason)
@@ -838,7 +838,7 @@ func (p *plans) storyDetail(a *app, st *core.Story, d *doc) {
 	if len(st.Tasks) > 0 {
 		d.heading("Tasks")
 		for _, t := range st.Tasks {
-			d.entry(glyph(t.Status), t.Title, word(t.Status), t.Note)
+			d.entry(a.taskMark(st, t), t.Title, word(t.Status), t.Note)
 		}
 	}
 	d.section("Details", st.Details)
@@ -847,7 +847,7 @@ func (p *plans) storyDetail(a *app, st *core.Story, d *doc) {
 
 func (p *plans) taskDetail(a *app, st *core.Story, t *core.Task, d *doc) {
 	d.text(bold, t.Title)
-	d.facts(glyph(t.Status)+" "+state(t.Status), fmt.Sprintf("task %d", t.ID))
+	d.facts(a.taskMark(st, t)+" "+state(t.Status), fmt.Sprintf("task %d", t.ID))
 	d.section("Details", t.Details)
 	d.section("Note", t.Note)
 	d.section("Part of", st.Title)
