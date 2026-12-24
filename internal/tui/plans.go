@@ -16,6 +16,8 @@ const (
 	waveKey  = 'w'
 	storyKey = 's'
 	taskKey  = 't'
+
+	revisionKey = 'r'
 )
 
 func makeKey(kind byte, id int64) string { return fmt.Sprintf("%c%d", kind, id) }
@@ -89,9 +91,16 @@ func (p *plans) rows(a *app) []row {
 		key := makeKey(planKey, plan.ID)
 		rows = append(rows, row{key: key, branch: true,
 			mark: glyph(plan.Status), title: bold.Render(oneLine(plan.Title)),
-			facts: dots(state(plan.Status), bar(closed, total, 8), progress(closed, total), oneLine(plan.Kind))})
+			facts: dots(state(plan.Status), bar(closed, total, 8), progress(closed, total), oneLine(plan.Kind), review(plan))})
 		if !a.isOpen(key) {
 			continue
+		}
+		if plan.Status == core.PlanDraft || plan.UnderReview() {
+			for _, r := range plan.Revisions {
+				rows = append(rows, row{key: makeKey(revisionKey, r.ID), depth: 1,
+					mark: revisionMark(r), title: fmt.Sprintf("Revision %d", r.Number),
+					facts: dots(revisionKind(r), oneLine(r.Author), oneLine(r.Summary))})
+			}
 		}
 		for _, w := range plan.Waves {
 			closed, total := w.Progress()
@@ -124,6 +133,70 @@ func (p *plans) rows(a *app) []row {
 	return rows
 }
 
+// review says where the review of a plan stands, if there was one.
+func review(plan *core.Plan) string {
+	switch {
+	case plan.UnderReview():
+		return yellow.Render("under review") + dot + count(len(plan.Revisions), "revision")
+	case plan.Final() != nil:
+		return "final"
+	}
+	return ""
+}
+
+func revisionMark(r *core.Revision) string {
+	if r.Final {
+		return glyph(core.StoryDone)
+	}
+	return cyan.Render("✎")
+}
+
+func revisionKind(r *core.Revision) string {
+	switch {
+	case r.Final:
+		return "final"
+	case !r.Changes:
+		return "critique only"
+	}
+	return ""
+}
+
+// findRevision returns a revision and its plan.
+func findRevision(plans []*core.Plan, id int64) (*core.Plan, *core.Revision) {
+	for _, plan := range plans {
+		for _, r := range plan.Revisions {
+			if r.ID == id {
+				return plan, r
+			}
+		}
+	}
+	return nil, nil
+}
+
+// finalForm asks to make a revision final.
+func (a *app) finalForm(id int64) tea.Cmd {
+	plan, r := findRevision(a.data.plans, id)
+	switch {
+	case plan == nil:
+		return nil
+	case plan.Final() != nil:
+		return a.say("This plan is final already. Select the plan itself to activate it.")
+	case !r.Changes:
+		return a.say("This revision is only a critique, without a plan to adopt.")
+	}
+	latest := len(plan.Revisions)
+	var cmd tea.Cmd
+	a.form, cmd = newForm(fmt.Sprintf("Make revision %d of %s final", r.Number, oneLine(plan.Title)),
+		"It replaces the draft, and the plan takes no more revisions. You can add why.",
+		func(_ []string, why string) tea.Cmd {
+			return a.do(fmt.Sprintf("Revision %d is now the final plan. Press a on the plan to activate it.", r.Number), func() error {
+				_, err := a.Store.FinalizePlan(a.ctx, core.User, plan.ID, core.FinalRevision{Latest: latest, Adopt: r.Number, Summary: why})
+				return err
+			})
+		}).open()
+	return cmd
+}
+
 // progress counts the closed stories.
 func progress(closed, total int) string {
 	return fmt.Sprintf("%d of %s", closed, count(total, "story"))
@@ -145,6 +218,9 @@ func tasksDone(st *core.Story) string {
 
 func (p *plans) key(a *app, key, selected string) tea.Cmd {
 	l := &a.lists[a.tab]
+	if kind, id := parseKey(selected); kind == revisionKey && key == "a" {
+		return a.finalForm(id)
+	}
 	switch key {
 	case "a", "p":
 		status := map[string]string{"a": core.PlanActive, "p": core.PlanPaused}[key]
@@ -228,6 +304,11 @@ func (a *app) find(key string) (*core.Plan, *core.Story) {
 		if kind == planKey && plan.ID == id {
 			return plan, nil
 		}
+		for _, r := range plan.Revisions {
+			if kind == revisionKey && r.ID == id {
+				return plan, nil
+			}
+		}
 		for _, w := range plan.Waves {
 			if kind == waveKey && w.ID == id {
 				return plan, nil
@@ -249,6 +330,12 @@ func (a *app) find(key string) (*core.Plan, *core.Story) {
 
 func (p *plans) detail(a *app, key string, d *doc) {
 	kind, id := parseKey(key)
+	if kind == revisionKey {
+		if plan, r := findRevision(a.data.plans, id); plan != nil {
+			p.revisionDetail(a, plan, r, d)
+		}
+		return
+	}
 	for _, plan := range a.data.plans {
 		if kind == planKey && plan.ID == id {
 			p.planDetail(a, plan, d)
@@ -278,7 +365,7 @@ func (p *plans) detail(a *app, key string, d *doc) {
 func (p *plans) planDetail(a *app, plan *core.Plan, d *doc) {
 	closed, total := plan.Progress()
 	d.text(bold, plan.Title)
-	d.facts(glyph(plan.Status)+" "+state(plan.Status), fmt.Sprintf("plan %d", plan.ID), oneLine(plan.Kind), oneLine(plan.Folder))
+	d.facts(glyph(plan.Status)+" "+state(plan.Status), fmt.Sprintf("plan %d", plan.ID), oneLine(plan.Kind), review(plan), oneLine(plan.Folder))
 	d.facts(bar(closed, total, min(30, d.width/2)), progress(closed, total))
 	d.section("Goal", plan.Goal)
 	d.section("Context", plan.Context)
@@ -287,8 +374,37 @@ func (p *plans) planDetail(a *app, plan *core.Plan, d *doc) {
 		closed, total := w.Progress()
 		d.entry(glyph(plan.State(w)), fmt.Sprintf("%d. %s", w.Position, w.Title), word(plan.State(w)), progress(closed, total))
 	}
+	if len(plan.Revisions) > 0 {
+		d.heading("Revisions")
+		for _, r := range plan.Revisions {
+			d.entry(revisionMark(r), fmt.Sprintf("Revision %d", r.Number), revisionKind(r), r.Author, ago(r.CreatedAt, a.now), r.Summary)
+		}
+	}
 	d.text(dim, fmt.Sprintf("\nPlanned by %s · %s", plan.CreatedBy, ago(plan.CreatedAt, a.now)))
 	p.activity(a, makeKey(planKey, plan.ID), d)
+}
+
+func (p *plans) revisionDetail(a *app, plan *core.Plan, r *core.Revision, d *doc) {
+	d.text(bold, fmt.Sprintf("Revision %d of %s", r.Number, plan.Title))
+	d.facts(revisionKind(r), oneLine(r.Author), ago(r.CreatedAt, a.now))
+	if plan.UnderReview() && r.Changes {
+		d.text(dim, "Close this and press a to make it the final plan.")
+	}
+	d.section("Critique and changes", r.Summary)
+	if a.data.revision == nil || a.data.revision.ID != r.ID || a.data.revision.Plan == nil {
+		return // only a critique, or not loaded yet
+	}
+	n := a.data.revision.Plan
+	d.section("Title", n.Title)
+	d.section("Goal", n.Goal)
+	d.section("Context", n.Context)
+	for i, w := range n.Waves {
+		d.heading(oneLine(fmt.Sprintf("Wave %d. %s", i+1, w.Title)))
+		for _, st := range w.Stories {
+			d.item("○ ", plain, st.Title)
+			d.item("  ", dim, st.Goal)
+		}
+	}
 }
 
 func (p *plans) waveDetail(plan *core.Plan, w *core.Wave, d *doc) {

@@ -147,6 +147,8 @@ type data struct {
 	agents   []*core.Agent
 	windows  []*core.Window
 	activity []*core.Activity
+	// revision is the selected one, with its plan.
+	revision *core.Revision
 	// about is the row that activity belongs to.
 	about  string
 	logs   []logfile.Entry // newest first
@@ -240,6 +242,10 @@ func (a *app) load() tea.Cmd {
 			m.activity, m.err = store.PlanActivity(ctx, id, 30)
 		case storyKey:
 			m.activity, m.err = store.StoryActivity(ctx, id, 50)
+		case revisionKey:
+			if plan, r := findRevision(m.plans, id); plan != nil {
+				m.revision, m.err = store.Revision(ctx, plan.ID, r.Number)
+			}
 		}
 		return m
 	}
@@ -602,7 +608,7 @@ func overlay(back, box string) string {
 
 const helpText = `
  Acting
-   a  p              activate or pause the selected plan
+   a  p              activate or pause a plan; a makes a revision final
    u                 unblock the selected story
    s                 start agents on a plan, wave, story or task
    o                 go to the tmux window of a story

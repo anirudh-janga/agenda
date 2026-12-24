@@ -59,6 +59,8 @@ type Plan struct {
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
 	Waves     []*Wave   `json:"waves"`
+	// Revisions are in order, without their plans.
+	Revisions []*Revision `json:"revisions,omitempty"`
 }
 
 // Wave is a set of stories that can be worked on in parallel.
@@ -253,19 +255,25 @@ func validateWaves(waves []NewWave) error {
 	return nil
 }
 
-// CreatePlan stores a whole plan, or nothing if any part of it is invalid.
-func (s *Store) CreatePlan(ctx context.Context, actor string, n NewPlan) (*Plan, error) {
+const defaultKind = "software"
+
+func (n *NewPlan) validate() error {
 	if err := required("title", &n.Title); err != nil {
-		return nil, err
+		return err
 	}
 	if err := required("goal", &n.Goal); err != nil {
-		return nil, err
-	}
-	if err := validateWaves(n.Waves); err != nil {
-		return nil, err
+		return err
 	}
 	if required("kind", &n.Kind) != nil {
-		n.Kind = "software"
+		n.Kind = defaultKind
+	}
+	return validateWaves(n.Waves)
+}
+
+// CreatePlan stores a whole plan, or nothing if any part of it is invalid.
+func (s *Store) CreatePlan(ctx context.Context, actor string, n NewPlan) (*Plan, error) {
+	if err := n.validate(); err != nil {
+		return nil, err
 	}
 	status := PlanDraft
 	if n.Activate {
@@ -342,6 +350,9 @@ func (s *Store) extendPlan(tx *sql.Tx, planID int64, actor string) error {
 	if err != nil {
 		return err
 	}
+	if err := refuseUnderReview(tx, planID); err != nil {
+		return err
+	}
 	switch status {
 	case PlanArchived:
 		return fmt.Errorf("plan %d is archived; make it active before adding to it", planID)
@@ -372,6 +383,9 @@ func (s *Store) SetPlanStatus(ctx context.Context, actor string, planID int64, s
 			return 0, fmt.Errorf("plan %d is %s and cannot become %s", planID, current, status)
 		}
 		if status == PlanActive {
+			if err := refuseUnderReview(tx, planID); err != nil {
+				return 0, err
+			}
 			// An archived plan may have been finished already.
 			var open bool
 			if err := tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM stories s JOIN waves w ON w.id = s.wave_id
@@ -566,6 +580,20 @@ func loadPlans(tx *sql.Tx, where string, arg any) ([]*Plan, error) {
 		return nil
 	}, `SELECT id, plan_id, position, title, goal FROM waves
 		WHERE plan_id IN `+inPlans+` ORDER BY plan_id, position`, arg)
+	if err != nil {
+		return nil, err
+	}
+
+	err = query(tx, func(r *sql.Rows) error {
+		var planID int64
+		v := &Revision{}
+		if err := r.Scan(&v.ID, &planID, &v.Number, &v.Author, &v.Summary, &v.Final, &v.Changes, millis{&v.CreatedAt}); err != nil {
+			return err
+		}
+		planByID[planID].Revisions = append(planByID[planID].Revisions, v)
+		return nil
+	}, `SELECT id, plan_id, number, author, summary, final, plan <> '', created_at FROM revisions
+		WHERE plan_id IN `+inPlans+` ORDER BY plan_id, number`, arg)
 	if err != nil {
 		return nil, err
 	}

@@ -61,6 +61,9 @@ func (a *app) startForm(selected string) tea.Cmd {
 		return a.say("This story already has a window. Press o to go to it, or close it to start another agent.")
 	}
 	kind, id := parseKey(selected)
+	if kind == revisionKey {
+		return a.say("Agents work on the final plan. Press a to make this revision final.")
+	}
 	targets, err := launch.Targets(a.data.plans, kinds[kind], id)
 	if err != nil {
 		return a.do("", func() error { return err })

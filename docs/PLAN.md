@@ -218,6 +218,18 @@ with nobody watching.
 - Accept: repeated limits are not retried in a tight loop
 - Post-success: an agent that hits a real limit overnight has gone on by morning
 
+## Wave 7: Reviews
+
+### 7.1 Revisions of a draft
+**Goal:** several models improve one plan without making copies of it.
+- Accept: revisions from different agents sit side by side in the plan, with their critiques
+- Accept: a proposal never changes the draft or another revision
+- Accept: finalizing adopts one revision or a merged plan, and is refused if there are unread ones
+- Accept: a final plan takes no more revisions; edits change the final version
+- Accept: a draft under review cannot be activated or edited
+- Accept: an existing draft can become a revision of another
+- Post-success: two models revise a real plan, a third merges them, and the result is carried out
+
 ## How each story ships
 
 One branch, one small PR. Tests pass locally with the race detector, the story's

@@ -20,6 +20,7 @@ Pass the same `agent` name in every call. Your claims and messages belong to it.
 | You want to | Use |
 | --- | --- |
 | Turn a goal into a plan | agenda-plan |
+| Critique, revise or finalize a draft plan | agenda-review |
 | Add to or review a stage of a plan | agenda-wave |
 | Carry out a story | agenda-story |
 | Break down or work through steps | agenda-task |
