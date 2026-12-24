@@ -107,7 +107,7 @@ func linkDetail(a *app, st *core.Story, l *core.Link, d *doc) {
 	d.facts(linkKind(l), "added by "+oneLine(l.AddedBy), ago(l.AddedAt, a.now))
 	d.section("Address", l.URL)
 	if st != nil {
-		d.section("Part of", st.Title)
+		d.section("Part of", storyName(st))
 	}
 }
 
@@ -117,9 +117,9 @@ func (a *app) linkForm(selected string) tea.Cmd {
 	if plan == nil {
 		return a.say("Select a plan or a story to add a link to it.")
 	}
-	n, to := core.NewLink{PlanID: plan.ID}, plan.Title
+	n, to := core.NewLink{PlanID: plan.ID}, planName(plan)
 	if st != nil {
-		n, to = core.NewLink{StoryID: st.ID}, st.Title
+		n, to = core.NewLink{StoryID: st.ID}, storyName(st)
 	}
 	var cmd tea.Cmd
 	a.form, cmd = newForm("Link for "+oneLine(to), "The address of a pull request, commit, issue or document. The title may stay empty.",
@@ -139,7 +139,7 @@ func (a *app) repositoryForm(selected string) tea.Cmd {
 		return a.say("Select a plan to set its repository.")
 	}
 	var cmd tea.Cmd
-	a.form, cmd = newForm("Repository of "+oneLine(plan.Title), "Where the code lives, and the branch that work starts from. Empty both to clear it.",
+	a.form, cmd = newForm("Repository of "+planName(plan), "Where the code lives, and the branch that work starts from. Empty both to clear it.",
 		func(fields []string, _ string) tea.Cmd {
 			return a.do("Saved the repository", func() error {
 				_, err := a.Store.SetRepository(a.ctx, core.User, plan.ID, core.Repository{URL: fields[0], Branch: fields[1]})

@@ -22,6 +22,8 @@ const instructions = `agenda holds long-running plans for software projects, fro
 
 A plan has ordered waves, a wave has stories that can be done in parallel, and a story has tasks, acceptance criteria and post-success checks. The agent that wrote a plan is usually not the one doing the work, so everything needed is in the story.
 
+Every plan has a code, such as MTP, and its stories are MTP-1, MTP-2 and so on. The person sees these in the UI, so use them when you talk to them. Tools take the numeric id.
+
 Use one stable, lowercase agent name in every call. Your claims and messages belong to it.
 
 When you start, call introduce_self with your program and model, so that your work is attributed.

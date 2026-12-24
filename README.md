@@ -120,6 +120,8 @@ With `tui.animations = false`, work under way shows a still `●`.
 | In the title of a list | `Plans 7/12` | The selected row, and how many rows there are |
 | In progress | `3 of 6 stories`, `1 of 2 tasks` | How many are closed: done, or cancelled or skipped |
 | Before a wave | `2. Agents` | The place of the wave in its plan |
+| Before a plan | `MTP` | The code of the plan: three letters of its title, such as Move to Postgres, that no other plan has |
+| Before a story | `MTP-3` | The code of its plan, and its number in it. Agents see these too, so you can say "work on MTP-3" |
 | In the name of a tmux window | `● Inbox 1/2` | Closed tasks and all tasks of the story. Marks do not move here |
 | In the title of the details | `Details 40%` | How far you have scrolled |
 

@@ -110,7 +110,7 @@ func (p *plans) rows(a *app) []row {
 			mark = a.planMark(plan)
 		}
 		rows = append(rows, row{key: key, branch: true,
-			mark: mark, title: bold.Render(oneLine(plan.Title)),
+			mark: mark, title: dim.Render(plan.Code) + " " + bold.Render(oneLine(plan.Title)),
 			facts: dots(state(plan.Status), bar(closed, total, 8), progress(closed, total), oneLine(plan.Kind), review(plan), needsYou(plan.NeedsPerson()))})
 		if !a.isOpen(key) {
 			continue
@@ -140,7 +140,7 @@ func (p *plans) rows(a *app) []row {
 			for _, st := range w.Stories {
 				key := makeKey(storyKey, st.ID)
 				rows = append(rows, row{key: key, depth: 2, branch: len(st.Tasks)+len(st.Links) > 0,
-					mark: a.storyMark(st), title: style.Render(oneLine(st.Title)),
+					mark: a.storyMark(st), title: dim.Render(st.Code) + " " + style.Render(oneLine(st.Title)),
 					facts: dots(state(st.Status), oneLine(holder(st)), a.windowFact(st), agentGone(st), tasksDone(st), linked(st.Links), oneLine(st.BlockedReason))})
 				if !a.isOpen(key) {
 					continue
@@ -408,7 +408,7 @@ func (a *app) finalForm(id int64) tea.Cmd {
 	}
 	latest := len(plan.Revisions)
 	var cmd tea.Cmd
-	a.form, cmd = newForm(fmt.Sprintf("Make revision %d of %s final", r.Number, oneLine(plan.Title)),
+	a.form, cmd = newForm(fmt.Sprintf("Make revision %d of %s final", r.Number, planName(plan)),
 		"It replaces the draft, and the plan takes no more revisions. You can add why.",
 		func(_ []string, why string) tea.Cmd {
 			return a.do(fmt.Sprintf("Revision %d is now the final plan. Press a on the plan to activate it.", r.Number), func() error {
@@ -423,6 +423,12 @@ func (a *app) finalForm(id int64) tea.Cmd {
 func progress(closed, total int) string {
 	return fmt.Sprintf("%d of %s", closed, count(total, "story"))
 }
+
+// planName is what people call a plan: its code and its title.
+func planName(p *core.Plan) string { return p.Code + " " + oneLine(p.Title) }
+
+// storyName is what people call a story: its code and its title.
+func storyName(st *core.Story) string { return st.Code + " " + oneLine(st.Title) }
 
 // tasksDone counts the tasks that need no more work.
 func tasksDone(st *core.Story) string {
@@ -447,7 +453,7 @@ func (p *plans) key(a *app, key, selected string) tea.Cmd {
 	case "a", "p":
 		status := map[string]string{"a": core.PlanActive, "p": core.PlanPaused}[key]
 		if plan, _ := a.find(selected); plan != nil {
-			return a.do(fmt.Sprintf("%s is now %s", oneLine(plan.Title), status), func() error {
+			return a.do(fmt.Sprintf("%s is now %s", planName(plan), status), func() error {
 				_, err := a.Store.SetPlanStatus(a.ctx, core.User, plan.ID, status)
 				return err
 			})
@@ -458,7 +464,7 @@ func (p *plans) key(a *app, key, selected string) tea.Cmd {
 			return a.say("Select a blocked story to unblock it.")
 		}
 		var cmd tea.Cmd
-		a.form, cmd = newForm("Unblock "+oneLine(st.Title), "Say what changed. Any agent can then claim the story.",
+		a.form, cmd = newForm("Unblock "+storyName(st), "Say what changed. Any agent can then claim the story.",
 			func(_ []string, reason string) tea.Cmd {
 				return a.do("Unblocked", func() error {
 					// The reason has to reach whoever claims the story next.
@@ -639,7 +645,7 @@ func (p *plans) detail(a *app, key string, d *doc) {
 func (p *plans) planDetail(a *app, plan *core.Plan, d *doc) {
 	closed, total := plan.Progress()
 	d.text(bold, plan.Title)
-	d.facts(a.planMark(plan)+" "+state(plan.Status), fmt.Sprintf("plan %d", plan.ID), oneLine(plan.Kind), review(plan), oneLine(plan.Folder))
+	d.facts(a.planMark(plan)+" "+state(plan.Status), plan.Code, fmt.Sprintf("plan %d", plan.ID), oneLine(plan.Kind), review(plan), oneLine(plan.Folder))
 	d.facts(bar(closed, total, min(30, d.width/2)), progress(closed, total))
 	d.section("Goal", plan.Goal)
 	d.section("Context", plan.Context)
@@ -796,7 +802,7 @@ func (p *plans) waveDetail(a *app, plan *core.Plan, w *core.Wave, d *doc) {
 	d.section("Goal", w.Goal)
 	d.heading("Stories")
 	for _, st := range w.Stories {
-		d.entry(a.storyMark(st), st.Title, word(st.Status), st.Assignee, tasksDone(st))
+		d.entry(a.storyMark(st), storyName(st), word(st.Status), st.Assignee, tasksDone(st))
 		d.item("  ", dim, st.Goal)
 	}
 	if len(w.HumanChecks) > 0 {
@@ -809,7 +815,7 @@ func (p *plans) waveDetail(a *app, plan *core.Plan, w *core.Wave, d *doc) {
 
 func (p *plans) storyDetail(a *app, st *core.Story, d *doc) {
 	d.text(bold, st.Title)
-	d.facts(a.storyMark(st)+" "+state(st.Status), fmt.Sprintf("story %d", st.ID), oneLine(st.Assignee), a.windowFact(st), agentGone(st), tasksDone(st))
+	d.facts(a.storyMark(st)+" "+state(st.Status), st.Code, fmt.Sprintf("story %d", st.ID), oneLine(st.Assignee), a.windowFact(st), agentGone(st), tasksDone(st))
 	if st.BlockedReason != "" {
 		d.heading("Blocked")
 		d.text(red, st.BlockedReason)
@@ -858,7 +864,7 @@ func (p *plans) taskDetail(a *app, st *core.Story, t *core.Task, d *doc) {
 	d.facts(a.taskMark(st, t)+" "+state(t.Status), fmt.Sprintf("task %d", t.ID))
 	d.section("Details", t.Details)
 	d.section("Note", t.Note)
-	d.section("Part of", st.Title)
+	d.section("Part of", storyName(st))
 	if t.UpdatedBy != "" {
 		by := t.UpdatedBy
 		for _, c := range st.Contributors {

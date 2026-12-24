@@ -66,6 +66,7 @@ func addTools(s *mcp.Server, o Options) {
 // outline is a plan without the long texts, to save the reader's context.
 type outline struct {
 	ID         int64           `json:"id"`
+	Code       string          `json:"code"`
 	Title      string          `json:"title"`
 	Goal       string          `json:"goal"`
 	Context    string          `json:"context,omitempty"`
@@ -91,6 +92,7 @@ type waveOutline struct {
 
 type storyOutline struct {
 	ID       int64               `json:"id"`
+	Code     string              `json:"code"`
 	Title    string              `json:"title"`
 	Goal     string              `json:"goal"`
 	Status   string              `json:"status"`
@@ -102,7 +104,7 @@ type storyOutline struct {
 
 func summarize(p *core.Plan) outline {
 	closed, total := p.Progress()
-	o := outline{ID: p.ID, Title: p.Title, Goal: p.Goal, Kind: p.Kind, Status: p.Status, Repository: p.Repository,
+	o := outline{ID: p.ID, Code: p.Code, Title: p.Title, Goal: p.Goal, Kind: p.Kind, Status: p.Status, Repository: p.Repository,
 		Progress: fmt.Sprintf("%d of %d stories finished", closed, total)}
 	if final := p.Final(); final != nil {
 		o.Review = fmt.Sprintf("final since revision %d", final.Number)
@@ -118,7 +120,7 @@ func outlinePlan(p *core.Plan) outline {
 	for _, w := range p.Waves {
 		wo := waveOutline{ID: w.ID, Title: w.Title, Goal: w.Goal, State: p.State(w), Stories: []storyOutline{}, HumanChecks: w.HumanChecks}
 		for _, st := range w.Stories {
-			wo.Stories = append(wo.Stories, storyOutline{st.ID, st.Title, st.Goal, st.Status, st.Assignee, st.Summary, st.Contributors, st.Links})
+			wo.Stories = append(wo.Stories, storyOutline{st.ID, st.Code, st.Title, st.Goal, st.Status, st.Assignee, st.Summary, st.Contributors, st.Links})
 		}
 		o.Waves = append(o.Waves, wo)
 	}

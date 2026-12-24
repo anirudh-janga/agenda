@@ -71,12 +71,12 @@ func (a *app) startForm(selected string) tea.Cmd {
 	if err != nil {
 		return a.do("", func() error { return err })
 	}
-	title := "Start " + oneLine(plan.Title)
+	title := "Start " + planName(plan)
 	switch {
 	case kind == taskKey:
-		title = fmt.Sprintf("Start only task %d of %s", id, oneLine(st.Title))
+		title = fmt.Sprintf("Start only task %d of %s", id, storyName(st))
 	case st != nil:
-		title = "Start " + oneLine(st.Title)
+		title = "Start " + storyName(st)
 	}
 	var names []string
 	for _, agent := range a.Launch.Agents() {

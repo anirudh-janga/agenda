@@ -135,22 +135,22 @@ func (h harness) create(n core.NewPlan) *core.Plan {
 func TestTreeOpensDownToATask(t *testing.T) {
 	h := start(t, 100, 30)
 	h.see("No plans yet", "server off")
-	h.create(newPlan("Alpha", "story one"))
+	st := h.create(newPlan("Alpha", "story one")).Waves[0].Stories[0]
 	h.see("Alpha", "0 of 1 story", "1. Wave of Alpha", "open · 0 of 1 story")
 	h.press("j", "right", "j")
-	h.see("story one")
+	h.see("● ALP Alpha", "▸ ○ ALP-1 story one")
 	h.hide("details of story one")
 	h.press("d")
-	h.see("details of story one", "Acceptance criteria", "Post-success checks", "esc close")
+	h.see("details of story one", "Acceptance criteria", "Post-success checks", "esc close", fmt.Sprintf("%s · story %d", st.Code, st.ID))
 	h.press("enter", "j", "esc") // the list is out of reach behind the dialog
 	h.hide("details of story one", "task of story one")
 	h.press("enter", "j", "d")
-	h.see("task of story one", "Part of")
+	h.see("task of story one", "Part of", st.Code+" story one")
 	h.press("d")
 	h.hide("Part of")
 	h.press("left") // to the story
 	h.press("left") // close it
-	if strings.Contains(h.screen(), "▾ ○ story one") {
+	if strings.Contains(h.screen(), "▾ ○ "+storyName(st)) {
 		t.Error("the story is still open")
 	}
 }
@@ -444,10 +444,10 @@ func TestStartingAgentsFromTheTree(t *testing.T) {
 		// The built-in agents may or may not be installed here.
 		Agents: map[string][]string{"claude": {"no-such-program"}, "agy": {"no-such-program"}, "codex": {"no-such-program"},
 			"one": {"true", "{prompt}"}, "two": {"true", "{prompt}"}}})
-	h.create(newPlan("Alpha", "first", "second", "third"))
+	stories := h.create(newPlan("Alpha", "first", "second", "third")).Waves[0].Stories
 
 	h.press("j", "right", "j", "s")
-	h.see("Start first", "choose the agent: one, two")
+	h.see("Start "+storyName(stories[0]), "choose the agent: one, two")
 	h.wellFormed()
 	h.press("down")
 	h.see("Agent    two")
@@ -479,7 +479,7 @@ func TestStartingAgentsFromTheTree(t *testing.T) {
 
 	// The rest of the wave: the folder is remembered, and the limit holds.
 	h.press("j", "right", "j", "s")
-	h.see("Start only task 2 of second", "Agent    one")
+	h.see("Start only task 2 of "+storyName(stories[1]), "Agent    one")
 	h.press("esc", "k", "k", "k", "s")
 	h.see("Opens 2 windows", dir)
 	h.press("ctrl+s")
@@ -537,7 +537,7 @@ func TestAdoptingARevision(t *testing.T) {
 	h.see("story in revision 2", "details of third", "Acceptance criteria", "criterion", "real test", "task of third")
 	h.wellFormed()
 	h.press("d", "a")
-	h.see("Make revision 2 of Alpha final")
+	h.see("Make revision 2 of ALP Alpha final")
 	h.wellFormed()
 	h.press("ctrl+s")
 	h.see("Revision 2 is now the final plan", "Better", "Revision 4", "0 of 2 stories")
@@ -620,10 +620,10 @@ func TestLinksAndAttribution(t *testing.T) {
 	h.press("j", "enter", "j")
 	h.see("w (opus)")
 	h.press("L")
-	h.see("Link for first", "Address", "Title")
+	h.see("Link for "+storyName(plan.Waves[0].Stories[0]), "Address", "Title")
 	h.typeText("nonsense")
 	h.press("ctrl+s")
-	h.see("not a complete address", "Link for first") // still open
+	h.see("not a complete address", "Link for "+storyName(plan.Waves[0].Stories[0])) // still open
 	h.press("esc", "L")
 	h.typeText("https://github.com/o/r/pull/7")
 	h.press("tab", "tab", "tab")
