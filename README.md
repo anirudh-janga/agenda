@@ -97,29 +97,21 @@ A routine or message waits in the inbox until its agent next checks. What an age
 
 ## What the marks and numbers mean
 
-Every row starts with a mark. The words next to or under it say the same, and `?` in the UI shows a short version of this list.
+Every row starts with a mark. There are few of them, because the words next to or under a mark say exactly what the state is.
 
 | Mark | Character | Meaning |
 | --- | --- | --- |
-| `○` | White circle, U+25CB | To do; a check without a result; a message not read yet; a quiet agent. In red at the top: the server is off |
-| `◐` | Circle with left half black, U+25D0 | In progress, but no agent is working on it now, for example because its window was closed or it is at its usage limit. Also a message that was read but not acked |
-| `⠋` `⠙` `⠹` … | Braille patterns, U+2800 to U+28FF | The spinner: an agent is working on it now, or agenda is loading or sending |
-| `◎` | Bullseye, U+25CE | A story being verified, or a wave waiting for your check |
-| `◎` `◉` in turn | Bullseye and fisheye, U+25CE and U+25C9 | An agent is verifying the story now |
-| `✓` | Check mark, U+2713 | Done, finished, passed or acked; the final revision |
-| `✗` | Ballot X, U+2717 | Blocked or failed; an error in the logs |
-| `–` | En dash, U+2013 | Cancelled or skipped |
-| `◌` | Dotted circle, U+25CC | A draft plan |
-| `●` | Black circle, U+25CF | An active plan, routine or agent; an ordinary log entry. In green at the top: the server is on |
-| `‖` | Double vertical line, U+2016 | A paused plan or routine |
-| `◆` | Black diamond, U+25C6 | An open wave |
-| `◇` | White diamond, U+25C7 | A revision, critique or note |
-| `·` | Middle dot, U+00B7 | A locked wave, or a minor entry. Between words it only separates them |
-| `▪` | Black small square, U+25AA | An archived plan, or an item in a list |
-| `!` | Exclamation mark, U+0021 | A warning in the logs |
+| `⠋` `⠙` `⠹` … | Braille patterns, U+2800 to U+28FF | The spinner: an agent is working on it now, or on something in it when the row is closed. Also shown while agenda loads or sends |
+| `○` | White circle, U+25CB | Not started or not running: to do, draft, locked, paused, not read, quiet, or the server is off |
+| `●` | Black circle, U+25CF | Started, open or active. On a story, no agent is working on it now, for example because its window was closed or it is at its usage limit |
+| `✓` | Check mark, U+2713 | Done, passed or acked |
+| `✗` | Ballot X, U+2717 | Blocked, failed or an error |
+| `–` | En dash, U+2013 | Cancelled, skipped or archived |
+| `!` | Exclamation mark, U+0021 | A wave that waits for your check, or a warning in the logs |
+| `·` | Middle dot, U+00B7 | An item without a state, such as a link, a revision or a note |
 | `▸` `▾` | Right- and down-pointing small triangles, U+25B8 and U+25BE | A closed or an open row |
 
-agenda never shows circled digits such as `❾`. If you see one, your font draws a mark that way, or another program put it there. With `tui.animations = false`, work under way shows a still `◐` or `◎`.
+With `tui.animations = false`, work under way shows a still `●`.
 
 | Number | Example | Meaning |
 | --- | --- | --- |
@@ -128,7 +120,7 @@ agenda never shows circled digits such as `❾`. If you see one, your font draws
 | In the title of a list | `Plans 7/12` | The selected row, and how many rows there are |
 | In progress | `3 of 6 stories`, `1 of 2 tasks` | How many are closed: done, or cancelled or skipped |
 | Before a wave | `2. Agents` | The place of the wave in its plan |
-| In the name of a tmux window | `◐ Inbox 1/2` | Closed tasks and all tasks of the story. Marks do not move here |
+| In the name of a tmux window | `● Inbox 1/2` | Closed tasks and all tasks of the story. Marks do not move here |
 | In the title of the details | `Details 40%` | How far you have scrolled |
 
 ## What needs you

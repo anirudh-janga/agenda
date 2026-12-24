@@ -666,9 +666,9 @@ const helpText = `
    1 to 5            switch screens
 
  Marks
-   ○ to do   ◐ in progress   ◎ verifying   ✓ done
-   ⠹ or a pulsing ◎  an agent is working on it now
-   ✗ blocked or failed   – cancelled or skipped
-   ◌ draft plan   ● active plan   ‖ paused plan
+   ⠹ an agent is working on it now
+   ○ not started, or not running     ● started, open or active
+   ✓ done                            ✗ blocked or failed
+   – cancelled, skipped or archived  ! waits for you, or a warning
 
  Press any key to close.`

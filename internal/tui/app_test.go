@@ -379,7 +379,7 @@ func TestRoutineActions(t *testing.T) {
 	h.refresh()
 	h.see("acked · two are stuck")
 	h.press("p")
-	h.see("Paused Review", "‖ paused")
+	h.see("Paused Review", "○ paused")
 	h.wellFormed()
 	h.press("p")
 	h.see("Resumed Review", "● next")

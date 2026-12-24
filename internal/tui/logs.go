@@ -50,7 +50,7 @@ func levelMark(l slog.Level) string {
 	case l >= slog.LevelError:
 		return red.Render(cross)
 	case l >= slog.LevelWarn:
-		return yellow.Render("!")
+		return yellow.Render(exclamation)
 	case l >= slog.LevelInfo:
 		return blue.Render(disc)
 	}

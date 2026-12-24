@@ -57,7 +57,7 @@ func use(p palette) {
 	looks = statusLooks()
 	runLooks = map[string]look{
 		core.RunSent:    {circle, plain},
-		core.RunRead:    {halfCircle, yellow},
+		core.RunRead:    {disc, yellow},
 		core.RunAcked:   {tick, green},
 		core.RunSkipped: {dash, dim},
 	}
@@ -70,28 +70,28 @@ type look struct {
 
 func statusLooks() map[string]look {
 	return map[string]look{
-		core.PlanDraft:    {dottedCircle, magenta},
+		core.PlanDraft:    {circle, magenta},
 		core.PlanActive:   {disc, blue},
-		core.PlanPaused:   {doubleBar, yellow},
+		core.PlanPaused:   {circle, yellow},
 		core.PlanDone:     {tick, green}, // also stories and tasks
-		core.PlanArchived: {square, dim},
+		core.PlanArchived: {dash, dim},
 
-		core.WaveLocked:     {middleDot, dim},
-		core.WaveOpen:       {diamond, blue},
+		core.WaveLocked:     {circle, dim},
+		core.WaveOpen:       {disc, blue},
 		core.WaveFinished:   {tick, green},
-		core.WaveValidating: {bullseye, yellow},
+		core.WaveValidating: {exclamation, yellow},
 
 		core.StoryTodo:       {circle, plain}, // also tasks
-		core.StoryInProgress: {halfCircle, yellow},
+		core.StoryInProgress: {disc, yellow},
 		core.StoryBlocked:    {cross, red},
-		core.StoryVerifying:  {bullseye, magenta},
+		core.StoryVerifying:  {disc, magenta},
 		core.StoryCancelled:  {dash, dim},
 
 		core.CheckPending: {circle, dim},
 		core.CheckPassed:  {tick, green},
 		core.CheckFailed:  {cross, red},
 
-		core.TaskDoing:   {halfCircle, yellow},
+		core.TaskDoing:   {disc, yellow},
 		core.TaskSkipped: {dash, dim},
 	}
 }

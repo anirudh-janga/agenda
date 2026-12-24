@@ -26,7 +26,7 @@ func delivery(m *core.Message) (state, mark string) {
 	case !m.AckedAt.IsZero():
 		return "acked", green.Render(tick)
 	case !m.ReadAt.IsZero():
-		return "read, not acked", yellow.Render(halfCircle)
+		return "read, not acked", yellow.Render(disc)
 	}
 	return "sent, not read", plain.Render(circle)
 }
@@ -105,7 +105,7 @@ func (agents) rows(a *app) []row {
 
 func agentState(a *app, ag *core.Agent) (mark, status string) {
 	if !ag.LimitedUntil.IsZero() {
-		return yellow.Render(halfCircle), limitedFact(a, ag.LimitedUntil)
+		return yellow.Render(disc), limitedFact(a, ag.LimitedUntil)
 	}
 	if a.now.Sub(ag.LastSeen) < activeFor {
 		return green.Render(disc), green.Render("active")

@@ -12,14 +12,9 @@ import (
 // Only what is under way moves: work that an agent is doing, and what the user
 // is waiting for. Everything else keeps still, so that motion means something.
 
-const (
-	// frameTime is how long each frame shows. At 120ms, the 10 frames of the
-	// spinner take 1.2s to go around.
-	frameTime = 120 * time.Millisecond
-	// pulseHold is how many frames each half of a pulse lasts: 5 make 0.6s, so
-	// a pulse is as long as a turn of the spinner but calmer.
-	pulseHold = 5
-)
+// frameTime is how long each frame shows. At 120ms, the 10 frames of the
+// spinner take 1.2s to go around.
+const frameTime = 120 * time.Millisecond
 
 // spinnerFrames are Braille patterns (U+2800 to U+28FF), named by the numbers
 // of their raised dots. In turn, they seem to run around the cell.
@@ -35,12 +30,6 @@ var spinnerFrames = []string{
 	"⠇", // U+2807 dots 1, 2, 3
 	"⠏", // U+280F dots 1, 2, 3, 4
 }
-
-// pulseFrames alternate slowly, for agents that are testing their result.
-var pulseFrames = slices.Concat(
-	slices.Repeat([]string{bullseye}, pulseHold),
-	slices.Repeat([]string{fisheye}, pulseHold),
-)
 
 // frameMsg asks for the next frame.
 type frameMsg struct{}
@@ -64,16 +53,7 @@ func (a *app) busy() bool {
 	if !a.loaded && a.err == nil || a.form != nil && a.form.sending {
 		return true
 	}
-	for _, plan := range a.data.plans {
-		for _, w := range plan.Waves {
-			for _, st := range w.Stories {
-				if a.working(st) {
-					return true
-				}
-			}
-		}
-	}
-	return false
+	return slices.ContainsFunc(a.data.plans, a.workingIn)
 }
 
 // working reports whether an agent is at work on a story, as far as agenda
@@ -86,6 +66,11 @@ func (a *app) working(st *core.Story) bool {
 	return w == nil || w.LimitedUntil.IsZero()
 }
 
+// workingIn reports whether an agent is at work on any story of a plan.
+func (a *app) workingIn(plan *core.Plan) bool {
+	return slices.ContainsFunc(plan.Waves, func(w *core.Wave) bool { return slices.ContainsFunc(w.Stories, a.working) })
+}
+
 // storyMark is the glyph of a story, moving while an agent works on it.
 func (a *app) storyMark(st *core.Story) string { return a.mark(st.Status, a.working(st)) }
 
@@ -94,21 +79,30 @@ func (a *app) taskMark(st *core.Story, t *core.Task) string {
 	return a.mark(t.Status, t.Status == core.TaskDoing && a.working(st))
 }
 
+// waveMark is the glyph of a wave, moving while an agent works in it.
+func (a *app) waveMark(plan *core.Plan, w *core.Wave) string {
+	return a.mark(plan.State(w), slices.ContainsFunc(w.Stories, a.working))
+}
+
+// planMark is the glyph of a plan, moving while an agent works in it.
+func (a *app) planMark(plan *core.Plan) string {
+	return a.mark(plan.Status, a.workingIn(plan))
+}
+
+// mark is the glyph of a status, or the spinner in its color.
 func (a *app) mark(status string, moving bool) string {
 	if !a.Animate || !moving {
 		return glyph(status)
 	}
-	frames := spinnerFrames
-	if status == core.StoryVerifying {
-		frames = pulseFrames
-	}
-	return looks[status].style.Render(frames[a.frame%len(frames)])
+	return looks[status].style.Render(a.spinner())
 }
+
+func (a *app) spinner() string { return spinnerFrames[a.frame%len(spinnerFrames)] }
 
 // wait is a line that says what the user is waiting for.
 func (a *app) wait(what string) string {
 	if !a.Animate {
 		return what
 	}
-	return cyan.Render(spinnerFrames[a.frame%len(spinnerFrames)]) + " " + what
+	return cyan.Render(a.spinner()) + " " + what
 }
