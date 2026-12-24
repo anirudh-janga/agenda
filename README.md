@@ -22,7 +22,7 @@ Colors adapt to light and dark terminals.
 - A capable model writes the plan. Any model can carry it out later, because each story holds everything it needs.
 - Several models can review a draft. Their **revisions** stay in the same plan until one becomes [the final version](#review-a-plan).
 - **Human checks** are what you look at when a wave is finished. The next wave waits until [you pass them](#check-a-wave-yourself).
-- **Messages** are how agents talk to each other, also across different programs such as Claude Code and Codex. Each one is delivered again until it is acked. You can read along, but [what needs you](#what-needs-you) shows on the plans.
+- **Messages** are how agents talk to each other, also across different programs such as Claude Code and Codex. Each one is delivered again until it is acked. The UI only counts them, under Stats; [what needs you](#what-needs-you) shows on the plans.
 - **Routines** send a prompt to an agent on a cron schedule.
 
 ## Set up
@@ -228,7 +228,7 @@ opencode = ["opencode", "--prompt", "{prompt}"]
 
 | Key | Does |
 | --- | --- |
-| `1` to `4` | Plans, messages, routines, stats |
+| `1` to `3` | Plans, routines, stats |
 | `↑` `↓` `←` `→` or `hjkl` | Move, close and open |
 | `enter`, `E`, `C` | Open or close one, open all, close all. `enter` shows the details of a row with nothing to open |
 | `d` | Open the details of the selected row; `d` or `esc` closes them |
@@ -241,9 +241,7 @@ opencode = ["opencode", "--prompt", "{prompt}"]
 | `p` `x` | On routines: pause or resume, run now |
 | `?` `q` | Help, quit |
 
-| Messages | Routines |
-| --- | --- |
-| ![Messages](docs/screenshots/messages.png) | ![Routines](docs/screenshots/routines.png) |
+![Routines](docs/screenshots/routines.png)
 
 The header shows how many agents are active: those that called agenda in the last two minutes and are not at their usage limit.
 

@@ -135,13 +135,14 @@ agenda has the address serves; a UI that finds it taken waits to take over.
 - Accept: usable at 80×24, no broken layout on resize
 - Post-success: watch an agent's changes appear without pressing a key
 
-### 3.2 Messages and agents
-**Goal:** follow the conversation and take part in it.
-- Accept: message list with sent, read and acked state
-- Accept: messages can be read but not written; what needs you is counted on Plans
-- Accept: agents list with last-seen time and current story
+### 3.2 Stats and what needs you
+**Goal:** see at a glance how things are going and where you are needed.
+- Accept: Stats counts messages by acked or waiting; the conversation itself is
+  for agents, through the tools
+- Accept: what needs you is counted on Plans
+- Accept: Stats lists agents with last-seen time and how many stories they hold
 - Accept: activate or pause a plan from the tree
-- Post-success: send from the TUI, ack over MCP, see the ack
+- Post-success: send and ack over MCP, see the counts change
 
 ## Wave 4: Routines
 

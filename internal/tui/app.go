@@ -148,7 +148,6 @@ type app struct {
 // data is one consistent-enough picture of the database.
 type data struct {
 	plans    []*core.Plan
-	messages []*core.Message
 	routines []*core.Routine
 	agents   []*core.Agent
 	windows  []*core.Window
@@ -183,11 +182,8 @@ type doneMsg struct {
 // is longer than an agent waits on its inbox.
 const activeFor = 2 * time.Minute
 
-// messageLimit bounds the history that the messages screen shows.
-const messageLimit = 500
-
 func newApp(ctx context.Context, o Options) *app {
-	a := &app{Options: o, ctx: ctx, screens: []screen{newPlans(), messages{}, routines{}, stats{}}}
+	a := &app{Options: o, ctx: ctx, screens: []screen{newPlans(), routines{}, stats{}}}
 	a.lists = make([]list, len(a.screens))
 	return a
 }
@@ -243,9 +239,6 @@ func (a *app) load() tea.Cmd {
 		}
 		m.about = about
 		if m.plans, m.err = store.Plans(ctx, core.PlanDraft, core.PlanActive, core.PlanPaused, core.PlanDone, core.PlanArchived); m.err != nil {
-			return m
-		}
-		if m.messages, m.err = store.Messages(ctx, "", messageLimit); m.err != nil {
 			return m
 		}
 		if m.routines, m.err = store.Routines(ctx); m.err != nil {
@@ -685,7 +678,7 @@ const helpText = `
    g  G              first and last
    PgUp PgDn         one page
    d                 open the details; d or esc closes them
-   1 to 4            switch screens
+   1 to 3            switch screens
 
  Marks
    ⠹ an agent is working on it now
