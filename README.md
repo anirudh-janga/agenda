@@ -93,37 +93,43 @@ Every agent needs its own stable name. It can pass the name in each call, or hav
 
 A routine or message waits in the inbox until its agent next checks.
 
-## Start agents in Rex windows
+## Start agents in tmux
 
-In [Rex](https://www.superlogical.com/rex), agenda can open a window for each story, with an agent in it that already holds the story:
+agenda can start [Claude Code](https://code.claude.com), Antigravity (`agy`) or Codex for you, each in its own [tmux](https://github.com/tmux/tmux) window and already holding its story:
 
 ```sh
-agenda agents                            # what can be started
-agenda start 12                          # story 12 with the default agent
-agenda start 13 14 15 -with claude,antigravity,opencode   # one each
+agenda agents                        # what can be started
+agenda start plan 3                  # every story of plan 3 that is ready
+agenda start wave 5 -with agy        # every story of wave 5 that is ready
+agenda start story 12 -with codex    # one story; "story" can be left out
+agenda start task 40                 # only one task of a story
+agenda start 13 14 15 -with claude,agy,codex   # one each
 ```
 
-Or press `s` in the UI, on a story, a wave or a plan:
+Or press `s` in the UI on a plan, wave, story or task, and choose the agent with the up and down keys:
 
 | Choose the agents | See them work |
 | --- | --- |
 | ![Starting agents](docs/screenshots/start.png) | ![Stories with open windows](docs/screenshots/windows.png) |
 
-- Each plan gets its own Rex session, with one window per story. The tab shows the story's state and finished tasks.
+- A plan or a wave gets one agent per story, for the stories that are ready now. Start it again when the next wave opens. `launch.max` limits how many run at once.
+- An agent started on a task claims the story, does only that task, and releases the story. Close its window before you start another agent on the same story.
+- When agenda runs in tmux, agents open in windows of the same session. Otherwise each plan gets its own session, `plan-3` for plan 3. The window's name shows the story's state and finished tasks.
 - Agents start in the plan's folder. The first start uses `-folder DIR`, or the folder you are in, and agenda remembers it.
 - Each agent keeps its own permission prompts, and needs the agenda plugin or MCP server set up.
-- `o` goes to a story's window. For it to switch the Rex app itself, turn on Remote Control in its settings.
-- The UI reports its own status to Rex, so its tab shows when a story is blocked or a message waits for you.
+- `o` goes to a story's window. If agenda does not run in tmux itself, it attaches to the session; detach with `ctrl+b d` to come back.
 - agenda notices when a window closes, while its UI or `agenda serve` runs. If the story was not finished, you get a message.
 
-Antigravity can install the plugin from a clone: `agy plugin install ./plugin`. ### Usage limits
+Antigravity can install the plugin from a clone: `agy plugin install ./plugin`.
+
+### Usage limits
 
 While the UI or `agenda serve` runs, agenda watches the windows it opened for agents that ran into their provider's usage limit. The UI shows `usage limit until 15:45`, and once the limit resets, agenda sends the agent back to its story:
 
 | Agent | When its limit resets |
 | --- | --- |
 | Codex, Antigravity | agenda tells it to go on, a minute after the reset time it shows |
-| Claude Code, OpenCode | They usually go on by themselves. agenda steps in only if they have not after five minutes, or if Claude Code does not wait, as with a weekly limit |
+| Claude Code, and OpenCode if you add it | They usually go on by themselves. agenda steps in only if they have not after five minutes, or if Claude Code does not wait, as with a weekly limit |
 
 - If the agent does not say when, agenda tries after half an hour. If the limit is still there, it waits at least 15 minutes between attempts.
 - agenda never buys credits and never switches accounts or models. Spend limits and empty credit balances need you.
@@ -136,7 +142,7 @@ To change how an agent starts, or to add one, edit `[launch.agents]` in the conf
 ```toml
 [launch.agents]
 claude = ["claude", "--permission-mode", "acceptEdits", "{prompt}"]
-gemini = ["gemini", "-i", "{prompt}"]
+opencode = ["opencode", "--prompt", "{prompt}"]
 ```
 
 ## The terminal UI
@@ -148,8 +154,8 @@ gemini = ["gemini", "-i", "{prompt}"]
 | `enter`, `E`, `C` | Open or close one, open all, close all |
 | `d` | Open the details of the selected row; `d` or `esc` closes them |
 | `f` | On plans: show open, done, archived or all. On logs: show all or only problems |
-| `s` | Start an agent on a story, or on every story that is ready in a wave or plan |
-| `o` | Go to the story's Rex window |
+| `s` | Start an agent on a story or a task, or on every story that is ready in a wave or plan |
+| `o` | Go to the story's tmux window |
 | `a` `p` `u` | On plans: activate, pause, unblock a story |
 | `c` `r` `a` | On messages: compose, reply, ack |
 | `p` `x` | On routines: pause or resume, run now |
@@ -175,7 +181,7 @@ The logs show what the server does, such as every tool that an agent calls. They
 | `launch.agent` | `claude` | The agent to start when you name none |
 | `launch.max` | `4` | How many unfinished stories may have a window at once |
 | `launch.resume` | `true` | Send agents back to work once their usage limit resets |
-| `launch.rex` | `rex` | The Rex command; use a full path if agenda cannot find it |
+| `launch.tmux` | `tmux` | The tmux command; use a full path if agenda cannot find it |
 | `tui.refresh` | `1s` | How often the UI reads the database |
 | `tui.theme` | `auto` | `light` or `dark` if your terminal does not report its background |
 

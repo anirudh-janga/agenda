@@ -1,10 +1,10 @@
 package tui
 
 import (
-	"encoding/base64"
 	"errors"
 	"fmt"
-	"os"
+	"os/exec"
+	"slices"
 	"strings"
 	"time"
 
@@ -48,28 +48,29 @@ func limitedFact(a *app, until time.Time) string {
 	return yellow.Render("usage limit until " + at)
 }
 
-// startForm asks how to start agents on the selected story, or on every story
-// that is ready in the selected wave or plan.
+var kinds = map[byte]launch.Kind{planKey: launch.Plan, waveKey: launch.Wave, storyKey: launch.Story, taskKey: launch.Task}
+
+// startForm asks how to start agents on the selected row: on a story, on one
+// task, or on every story that is ready in a wave or plan.
 func (a *app) startForm(selected string) tea.Cmd {
 	plan, st := a.find(selected)
 	if plan == nil || a.Launch == nil {
-		return a.say("Select a story to start an agent on it.")
+		return a.say("Select a plan, wave, story or task to start an agent on it.")
 	}
-	var stories []*core.Story
+	if st != nil && a.window(st.ID) != nil {
+		return a.say("This story already has a window. Press o to go to it, or close it to start another agent.")
+	}
+	kind, id := parseKey(selected)
+	targets, err := launch.Targets(a.data.plans, kinds[kind], id)
+	if err != nil {
+		return a.do("", func() error { return err })
+	}
 	title := "Start " + oneLine(plan.Title)
-	if st != nil {
-		if a.window(st.ID) != nil {
-			return a.say("This story already has a window. Press o to go to it.")
-		}
-		stories, title = []*core.Story{st}, "Start "+oneLine(st.Title)
-	} else {
-		kind, id := parseKey(selected)
-		if cur := plan.CurrentWave(); kind == planKey || cur != nil && cur.ID == id {
-			stories = plan.ReadyStories()
-		}
-	}
-	if len(stories) == 0 {
-		return a.say("Nothing here is ready to start. The plan must be active and the wave open.")
+	switch {
+	case kind == taskKey:
+		title = fmt.Sprintf("Start only task %d of %s", id, oneLine(st.Title))
+	case st != nil:
+		title = "Start " + oneLine(st.Title)
 	}
 	var names []string
 	for _, agent := range a.Launch.Agents() {
@@ -78,36 +79,35 @@ func (a *app) startForm(selected string) tea.Cmd {
 		}
 	}
 	hint := "None of the agents is installed. See [launch.agents] in the config file."
+	agent := a.Launch.Default
 	if len(names) > 0 {
-		hint = "Installed: " + strings.Join(names, ", ")
+		hint = "Up and down choose the agent: " + strings.Join(names, ", ")
+		if !slices.Contains(names, agent) {
+			agent = names[0]
+		}
 	}
-	if len(stories) > 1 {
-		hint = fmt.Sprintf("Opens %d windows; several agents take turns. %s", len(stories), hint)
+	if len(targets) > 1 {
+		hint = fmt.Sprintf("Opens %d windows; agents separated by commas take turns. %s", len(targets), hint)
 	}
 	var cmd tea.Cmd
 	a.form, cmd = newForm(title, hint,
 		func(fields []string, extra string) tea.Cmd {
-			agents := strings.Split(fields[0], ",")
 			notice := "Started an agent in a new window"
-			if len(stories) > 1 {
-				notice = fmt.Sprintf("Started %d agents in new windows", len(stories))
+			if len(targets) > 1 {
+				notice = fmt.Sprintf("Started %d agents in new windows", len(targets))
 			}
 			return a.do(notice, func() error {
-				for i, st := range stories {
-					_, err := a.Launch.Start(a.ctx, launch.Request{Actor: core.User, StoryID: st.ID,
-						Agent: strings.TrimSpace(agents[i%len(agents)]), Folder: strings.TrimSpace(fields[1]), Extra: extra})
-					if err != nil && i > 0 {
-						return fmt.Errorf("started %d of %d, then: %w", i, len(stories), err)
-					} else if err != nil {
-						return err
-					}
-				}
-				return nil
+				_, err := a.Launch.Start(a.ctx, launch.Request{Actor: core.User, Targets: targets,
+					Agents: strings.Split(fields[0], ","), Folder: strings.TrimSpace(fields[1]), Extra: extra})
+				return err
 			})
-		}).field("Agent", a.Launch.Default).field("Folder", plan.Folder).open()
+		}).choice("Agent", agent, names).field("Folder", plan.Folder).openAt(0)
 	a.form.body.Placeholder = "Anything else the agent should know"
 	return cmd
 }
+
+// attachMsg asks to hand the terminal to a command until it ends.
+type attachMsg struct{ cmd *exec.Cmd }
 
 func (a *app) showWindow(selected string) tea.Cmd {
 	_, st := a.find(selected)
@@ -115,63 +115,14 @@ func (a *app) showWindow(selected string) tea.Cmd {
 		return a.say("Select a story with an open window.")
 	}
 	w := a.window(st.ID)
-	return a.do("Went to the window of "+w.Agent, func() error {
+	return func() tea.Msg {
 		if a.Launch == nil {
-			return errors.New("Rex is not set up")
+			return doneMsg{err: errors.New("tmux is not set up")}
 		}
-		return a.Launch.Show(a.ctx, w)
-	})
-}
-
-// inRex reports whether agenda runs in a Rex terminal, which shows a program's
-// status on its tab.
-func inRex() bool { return os.Getenv("REX_BLOCK") != "" }
-
-const clearStatus = "\x1b]7501;state=clear\x1b\\"
-
-// status tells the terminal how the plans are doing, with the Program Status
-// Protocol: https://www.superlogical.com/rex/docs/build/program-status
-func (a *app) status() string {
-	report := func(state, msg string) string {
-		return fmt.Sprintf("\x1b]7501;state=%s:app=agenda:msg=%s\x1b\\", state,
-			base64.StdEncoding.EncodeToString([]byte(msg)))
-	}
-	running, closed, total := 0, 0, 0
-	var blocked []string
-	for _, p := range a.data.plans {
-		if p.Status != core.PlanActive {
-			continue
+		attach, err := a.Launch.Show(a.ctx, w)
+		if err == nil && attach != nil {
+			return attachMsg{attach}
 		}
-		c, t := p.Progress()
-		closed, total = closed+c, total+t
-		for _, w := range p.Waves {
-			for _, st := range w.Stories {
-				switch st.Status {
-				case core.StoryBlocked:
-					blocked = append(blocked, st.Title)
-				case core.StoryInProgress, core.StoryVerifying:
-					running++
-				}
-			}
-		}
+		return doneMsg{"Went to the window of " + w.Agent, err}
 	}
-	switch n := a.waiting(); {
-	case len(blocked) == 1:
-		return report("blocked:kind=question", "Blocked: "+short(blocked[0]))
-	case len(blocked) > 1:
-		return report("blocked:kind=question", fmt.Sprintf("%s blocked", count(len(blocked), "story")))
-	case n > 0:
-		return report("blocked:kind=question", count(n, "message")+" waiting for you")
-	case running > 0:
-		return report(fmt.Sprintf("working:progress=%d", closed*100/total), count(running, "story")+" in progress")
-	}
-	return report("idle", "Nothing in progress")
-}
-
-// short keeps a status well under the protocol's limit of 2048 bytes.
-func short(s string) string {
-	if r := []rune(oneLine(s)); len(r) > 80 {
-		return string(r[:79]) + "…"
-	}
-	return oneLine(s)
 }

@@ -183,38 +183,31 @@ to use it well, whichever harness it runs in.
 - Accept: each release has checksums, and the binary reports the tag as its version
 - Post-success: the README's download command installs a working agenda
 
-## Wave 6: Agents in Rex windows
+## Wave 6: Agents in tmux windows
 
-[Rex](https://www.superlogical.com/rex/docs/) is a terminal whose sessions, windows
-and panes can be driven from a CLI. agenda uses it to start agents and to show how
+agenda uses [tmux](https://github.com/tmux/tmux) to start agents and to show how
 they are doing.
 
-### 6.1 Start an agent on a story
-**Goal:** one command opens a window with the agent of your choice, already holding
-the story.
-- Accept: Claude, Antigravity, OpenCode and Codex are built in; a config entry adds or replaces one
-- Accept: one Rex session per plan, one window per story, without stealing the focus
+### 6.1 Start agents
+**Goal:** one command starts the agent of your choice on a plan, wave, story or task.
+- Accept: Claude, Antigravity (`agy`) and Codex are built in; a config entry adds or replaces one
+- Accept: a plan or wave starts one agent for each story that is ready
+- Accept: an agent started on a task does only that task, then releases the story
+- Accept: one window per story, in agenda's own tmux session or else one session per plan, without stealing the focus
 - Accept: agents keep their own permission prompts; agenda never turns them off
 - Accept: a failed start frees the story; a closed window is noticed and reported
-- Accept: the tab's label follows the story's state and tasks
+- Accept: the window's name follows the story's state and tasks
 - Accept: agents cannot start agents or choose where they run; only the person can
-- Post-success: on a machine with Rex, start two stories with different agents and
-  see both finish
+- Post-success: start two stories with different agents and see both finish
 
 ### 6.2 Windows in the UI
 **Goal:** start agents and go to their windows without leaving agenda.
-- Accept: `s` on a story starts it; on a wave or plan it starts every story that is ready
+- Accept: `s` starts agents on the selected plan, wave, story or task
 - Accept: choose one agent, or several that take turns
-- Accept: `o` goes to a story's window
-- Post-success: run a wave from the UI in Rex
+- Accept: `o` goes to a story's window, from inside tmux and from outside
+- Post-success: run a wave from the UI
 
-### 6.3 agenda's own status in Rex
-**Goal:** Rex shows from any tab when a plan needs you.
-- Accept: reported with the Program Status Protocol, and cleared on exit
-- Accept: silent in other terminals
-- Post-success: a blocked story shows on agenda's tab
-
-### 6.4 Get past usage limits
+### 6.3 Get past usage limits
 **Goal:** an agent stopped by its provider's limit goes on as soon as it can,
 with nobody watching.
 - Accept: recognises the limit messages of Claude Code, Codex, Antigravity and OpenCode

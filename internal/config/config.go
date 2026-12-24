@@ -44,11 +44,11 @@ type TUI struct {
 	Theme   string   `toml:"theme"`
 }
 
-// Launch says how agents are started in Rex windows.
+// Launch says how agents are started in tmux windows.
 type Launch struct {
 	Agent string `toml:"agent"`
 	Max   int    `toml:"max"`
-	Rex   string `toml:"rex"`
+	Tmux  string `toml:"tmux"`
 	// Resume sends agents back to work once their usage limit resets.
 	Resume bool `toml:"resume"`
 	// Agents adds to or replaces the built-in commands.
@@ -93,13 +93,13 @@ refresh = "1s"
 theme = "auto"
 
 [launch]
-# Which agent "agenda start" and the UI open in a Rex window by default:
-# "claude", "antigravity", "opencode", "codex", or one that you add below.
+# Which agent "agenda start" and the UI open in a tmux window by default:
+# "claude", "agy" (Antigravity), "codex", or one that you add below.
 agent = "claude"
 # How many unfinished stories may have a window at once.
 max = 4
-# The Rex command. Give the full path if agenda cannot find it.
-rex = "rex"
+# The tmux command. Give the full path if agenda cannot find it.
+tmux = "tmux"
 # When an agent has run into its usage limit, tell it to go on once the limit
 # resets. When false, agenda only shows the limit.
 resume = true
@@ -108,7 +108,7 @@ resume = true
 # the instructions go.
 # [launch.agents]
 # claude = ["claude", "--permission-mode", "acceptEdits", "{prompt}"]
-# gemini = ["gemini", "-i", "{prompt}"]
+# opencode = ["opencode", "--prompt", "{prompt}"]
 `
 
 func defaults() Config {
@@ -117,7 +117,7 @@ func defaults() Config {
 		Server:    Server{Addr: "127.0.0.1:7777"},
 		Scheduler: Scheduler{Enabled: true, Timezone: "Local"},
 		TUI:       TUI{Refresh: Duration(time.Second), Theme: "auto"},
-		Launch:    Launch{Agent: "claude", Max: 4, Rex: "rex", Resume: true},
+		Launch:    Launch{Agent: "claude", Max: 4, Tmux: "tmux", Resume: true},
 	}
 }
 
@@ -140,7 +140,11 @@ func Load(path string) (Config, error) {
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return c, fmt.Errorf("%s: %w", path, err)
 	}
-	if unknown := meta.Undecoded(); len(unknown) > 0 {
+	unknown := slices.DeleteFunc(meta.Undecoded(), func(k toml.Key) bool {
+		// "agenda init" used to write this setting, so many files still have it.
+		return k.String() == "launch.rex"
+	})
+	if len(unknown) > 0 {
 		return c, fmt.Errorf("%s: unknown setting %q", path, unknown[0].String())
 	}
 	if c.Database.Path, err = expandHome(c.Database.Path); err != nil {

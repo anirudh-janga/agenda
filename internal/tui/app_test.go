@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"encoding/base64"
 	"fmt"
 	"image/color"
 	"log/slog"
@@ -61,6 +60,10 @@ func (h harness) press(keys ...string) {
 			msg = tea.KeyPressMsg{Code: tea.KeyRight}
 		case "left":
 			msg = tea.KeyPressMsg{Code: tea.KeyLeft}
+		case "up":
+			msg = tea.KeyPressMsg{Code: tea.KeyUp}
+		case "down":
+			msg = tea.KeyPressMsg{Code: tea.KeyDown}
 		case "tab":
 			msg = tea.KeyPressMsg{Code: tea.KeyTab}
 		case "enter":
@@ -439,19 +442,29 @@ func TestThemeSettingWinsOverTheTerminal(t *testing.T) {
 func TestStartingAgentsFromTheTree(t *testing.T) {
 	h := start(t, 120, 30)
 	dir := t.TempDir()
-	t.Setenv("FAKE_REX", dir)
-	rex, err := filepath.Abs("../launch/testdata/rex")
+	t.Setenv("FAKE_TMUX", dir)
+	t.Setenv("TMUX", dir+",1,0") // as if agenda ran in the same tmux
+	t.Setenv("TMUX_PANE", "%own")
+	command, err := filepath.Abs("../launch/testdata/tmux")
 	if err != nil {
 		t.Fatal(err)
 	}
-	h.Launch = launch.New(h.Store, config.Launch{Agent: "one", Max: 2, Rex: rex,
-		Agents: map[string][]string{"one": {"true", "{prompt}"}, "two": {"true", "{prompt}"}}})
+	h.Launch = launch.New(h.Store, config.Launch{Agent: "one", Max: 2, Tmux: command,
+		// The built-in agents may or may not be installed here.
+		Agents: map[string][]string{"claude": {"no-such-program"}, "agy": {"no-such-program"}, "codex": {"no-such-program"},
+			"one": {"true", "{prompt}"}, "two": {"true", "{prompt}"}}})
 	h.create(newPlan("Alpha", "first", "second", "third"))
 
 	h.press("j", "right", "j", "s")
-	h.see("Start first", "Installed:", "one, two")
+	h.see("Start first", "choose the agent: one, two")
 	h.wellFormed()
-	for _, r := range dir { // the plan has no folder yet, so that field has the focus
+	h.press("down")
+	h.see("Agent    two")
+	h.press("down")
+	h.see("Agent    one")
+	h.press("up", "up", "tab")
+	h.see("Agent    one")
+	for _, r := range dir {
 		h.press(string(r))
 	}
 	h.press("ctrl+s")
@@ -474,36 +487,12 @@ func TestStartingAgentsFromTheTree(t *testing.T) {
 	h.wellFormed()
 
 	// The rest of the wave: the folder is remembered, and the limit holds.
-	h.press("k", "s")
+	h.press("j", "right", "j", "s")
+	h.see("Start only task 2 of second", "Agent    one")
+	h.press("esc", "k", "k", "k", "s")
 	h.see("Opens 2 windows", dir)
 	h.press("ctrl+s")
 	h.see("started 1 of 2, then", "launch.max")
-}
-
-func TestStatusForTheTerminal(t *testing.T) {
-	h := start(t, 100, 30)
-	want := func(state, msg string) {
-		t.Helper()
-		if got, want := h.status(), "\x1b]7501;state="+state+":app=agenda:msg="+base64.StdEncoding.EncodeToString([]byte(msg))+"\x1b\\"; got != want {
-			t.Errorf("got %q, want %q (%s)", got, want, msg)
-		}
-	}
-	want("idle", "Nothing in progress")
-	h.create(newPlan("Alpha", "evil\x1b]0;title\a\nstory"))
-	b, err := h.Store.ClaimNext(t.Context(), "w", 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	h.refresh()
-	want("working:progress=0", "1 story in progress")
-	if _, err := h.Store.BlockStory(t.Context(), "w", b.Story.ID, "why?"); err != nil {
-		t.Fatal(err)
-	}
-	h.refresh()
-	want("blocked:kind=question", "Blocked: "+oneLine(b.Story.Title))
-	if strings.ContainsAny(oneLine(b.Story.Title), "\x1b\a\n") {
-		t.Error("control characters reach the terminal")
-	}
 }
 
 func TestLogs(t *testing.T) {

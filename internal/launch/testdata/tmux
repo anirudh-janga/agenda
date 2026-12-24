@@ -1,0 +1,63 @@
+#!/bin/sh
+# A stand-in for tmux, for tests. It keeps its state in $FAKE_TMUX, which also
+# serves as the socket:
+#   panes    one "session window pane" line per open pane
+#   calls    every command line, one per line
+#   screen   what every pane shows
+#   started  when the server started; a new server counts from zero again
+#   down     exists while the server cannot be reached
+set -eu
+cd "$FAKE_TMUX"
+touch panes
+[ -e started ] || echo 100 > started
+printf '%s\n' "$*" | tr '\n' ' ' >> calls
+echo >> calls
+[ ! -e down ] || { echo "error connecting to $FAKE_TMUX (Permission denied)" >&2; exit 1; }
+
+while :; do
+	case "$1" in
+	-u) shift ;;
+	-S) [ "$2" = "$FAKE_TMUX" ] || { echo "error connecting to $2 (No such file or directory)" >&2; exit 1; }; shift 2 ;;
+	*) break ;;
+	esac
+done
+command="$1"; shift
+[ -s panes ] || [ "$command" = new-session ] || [ -n "${TMUX:-}" ] || { echo "no server running on $FAKE_TMUX" >&2; exit 1; }
+
+target= session= cwd=
+if [ "$command" != set-buffer ]; then
+	while [ $# -gt 0 ]; do
+		case "$1" in
+		--) break ;;
+		-t) target="$2"; shift ;;
+		-s) session="$2"; shift ;;
+		-c) cwd="$2"; shift ;;
+		esac
+		shift
+	done
+fi
+case "$target" in
+%own) ;; # the pane that agenda runs in
+%*) grep -q " $target\$" panes || { echo "can't find pane: $target" >&2; exit 1; } ;;
+esac
+
+add() {
+	n=$(($(cat n 2>/dev/null || echo 0) + 1))
+	echo $n > n
+	echo "$1 @$n %$n" >> panes
+	echo "@$n %$n@$(cat started) $FAKE_TMUX"
+}
+case "$command" in
+new-session)
+	! grep -q "^$session " panes || { echo "duplicate session: $session" >&2; exit 1; }
+	add "$session" ;;
+new-window)
+	session="${target#=}"; session="${session%:}"
+	[ "$session" = '$own' ] || grep -q "^$session " panes || { echo "can't find session: $session" >&2; exit 1; }
+	add "$session" ;;
+display-message) echo '$own' ;;
+list-panes) while read -r _ _ pane; do echo "$pane@$(cat started) 0"; done < panes ;;
+capture-pane) cat screen 2>/dev/null || true ;;
+rename-window|select-window|switch-client|copy-mode|set-buffer|paste-buffer|send-keys) ;;
+*) echo "unknown command: $command" >&2; exit 1 ;;
+esac

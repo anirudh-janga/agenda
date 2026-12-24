@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 
 	"charm.land/bubbles/v2/textarea"
@@ -14,9 +15,11 @@ type form struct {
 	hint   string
 	labels []string
 	fields []textinput.Model
-	body   textarea.Model
-	focus  int // index into fields, or len(fields) for the body
-	submit func(fields []string, body string) tea.Cmd
+	// choices are what up and down go through in a field, by its index.
+	choices map[int][]string
+	body    textarea.Model
+	focus   int // index into fields, or len(fields) for the body
+	submit  func(fields []string, body string) tea.Cmd
 	// sending is set while a submission is under way. The form stays open
 	// until it succeeds, so a refusal never loses what was typed.
 	sending bool
@@ -47,14 +50,39 @@ func (f *form) field(label, value string) *form {
 	return f
 }
 
+// choice adds a field that offers values. Others can still be typed.
+func (f *form) choice(label, value string, values []string) *form {
+	if f.choices == nil {
+		f.choices = map[int][]string{}
+	}
+	f.choices[len(f.fields)] = values
+	return f.field(label, value)
+}
+
+// choose puts the next or previous choice in the focused field.
+func (f *form) choose(step int) {
+	values, in := f.choices[f.focus], &f.fields[f.focus]
+	i := slices.Index(values, strings.TrimSpace(in.Value()))
+	if i < 0 && step < 0 {
+		i = 0
+	}
+	in.SetValue(values[(i+step+len(values))%len(values)])
+	in.CursorEnd()
+}
+
 // open focuses the first empty field, or the body.
 func (f *form) open() (*form, tea.Cmd) {
-	f.focus = len(f.fields)
+	focus := len(f.fields)
 	for i := len(f.fields) - 1; i >= 0; i-- {
 		if f.fields[i].Value() == "" {
-			f.focus = i
+			focus = i
 		}
 	}
+	return f.openAt(focus)
+}
+
+func (f *form) openAt(focus int) (*form, tea.Cmd) {
+	f.focus = focus
 	return f, f.refocus()
 }
 
@@ -85,6 +113,13 @@ func (f *form) update(msg tea.Msg) (cancelled bool, cmd tea.Cmd) {
 				values = append(values, in.Value())
 			}
 			return false, f.submit(values, f.body.Value())
+		case (key == "up" || key == "down") && len(f.choices[f.focus]) > 0:
+			step := 1
+			if key == "up" {
+				step = -1
+			}
+			f.choose(step)
+			return false, nil
 		case key == "tab", key == "enter" && f.focus < len(f.fields):
 			f.focus = (f.focus + 1) % n
 			return false, f.refocus()

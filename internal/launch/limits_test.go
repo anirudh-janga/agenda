@@ -61,7 +61,7 @@ func limited(t *testing.T) (f fixture, wait func(time.Duration), sent func() int
 		clock = clock.Add(lookEvery)
 		f.sync()
 	}
-	sent = func() int { return strings.Count(f.calls(), "send --submit") }
+	sent = func() int { return strings.Count(f.calls(), "paste-buffer -d") }
 	until = func() time.Time {
 		t.Helper()
 		open, err := f.store.Windows(t.Context())
@@ -129,7 +129,7 @@ func TestAStuckWaitIsEnded(t *testing.T) {
 	f.show("You've hit your weekly limit · resets 3:45pm\n❯ Wait here, then continue automatically at 3:45pm")
 	wait(0)
 	wait(3 * time.Hour)
-	if sent() != 1 || !strings.Contains(f.calls(), "send-key") {
+	if sent() != 1 || !strings.Contains(f.calls(), "Escape") {
 		t.Errorf("sent %d times:\n%s", sent(), f.calls())
 	}
 }

@@ -56,8 +56,11 @@ Commands:
                 the current folder
   serve         Run the MCP server and the routines without the UI, to keep
                 them going when the UI is closed
-  start STORY   Open a Rex window with an agent that carries out the story
-                [-with AGENT] [-folder DIR]; give several IDs to start several
+  start [plan|wave|story|task] ID...
+                Open a tmux window with an agent for each story that is ready
+                in the plan or wave, for the story, or for only the task
+                [-with claude|agy|codex] [-folder DIR]; several agents
+                separated by commas take turns
   agents        List the agents that can be started
   backup FILE   Copy the database to a new file, even while the server runs
   init          Write a config file and register the MCP server in user scope
@@ -237,12 +240,17 @@ func serveOn(ctx context.Context, c config.Config, store *core.Store, l net.List
 	return nil
 }
 
-// start opens a window for each story. Several agents take turns.
+// start opens a window for each story or task. Several agents take turns.
 func start(ctx context.Context, configPath string, args []string, out io.Writer) error {
 	flags := flag.NewFlagSet("agenda start", flag.ContinueOnError)
-	with := flags.String("with", "", "agent to start, or several separated by commas to take turns")
+	with := flags.String("with", "", "agent to start: claude, agy or codex, or several separated by commas to take turns")
 	folder := flags.String("folder", "", "folder to work in; by default the plan's, or else this one")
-	var ids []int64
+	type item struct {
+		kind launch.Kind
+		id   int64
+	}
+	var items []item
+	kind := launch.Story
 	for { // flags may come before or after the IDs
 		if err := flags.Parse(args); err != nil {
 			if err == flag.ErrHelp {
@@ -253,36 +261,48 @@ func start(ctx context.Context, configPath string, args []string, out io.Writer)
 		if flags.NArg() == 0 {
 			break
 		}
-		id, err := strconv.ParseInt(flags.Arg(0), 10, 64)
-		if err != nil {
-			return fmt.Errorf("%q is not a story ID", flags.Arg(0))
+		arg := flags.Arg(0)
+		args = flags.Args()[1:]
+		switch k := launch.Kind(arg); k {
+		case launch.Plan, launch.Wave, launch.Story, launch.Task:
+			kind = k
+			continue
 		}
-		ids, args = append(ids, id), flags.Args()[1:]
+		id, err := strconv.ParseInt(arg, 10, 64)
+		if err != nil {
+			return fmt.Errorf("%q is not an ID, or one of plan, wave, story and task", arg)
+		}
+		items = append(items, item{kind, id})
 	}
-	if len(ids) == 0 {
-		return errors.New("say which story: agenda start STORY")
+	if len(items) == 0 {
+		return errors.New("say what to start: agenda start [plan|wave|story|task] ID")
 	}
 	c, store, err := open(ctx, configPath)
 	if err != nil {
 		return err
 	}
 	defer store.Close()
-	l := launch.New(store, c.Launch)
-	agents := strings.Split(*with, ",")
-	for i, id := range ids {
-		r := launch.Request{Actor: core.User, StoryID: id, Agent: strings.TrimSpace(agents[i%len(agents)]), Folder: *folder}
-		if plan, _, err := store.PlanOf(ctx, id); err != nil {
-			return err
-		} else if r.Folder == "" && plan.Folder == "" {
-			r.Folder = "."
-		}
-		w, err := l.Start(ctx, r)
-		if err != nil {
-			return fmt.Errorf("story %d: %w", id, err)
-		}
-		fmt.Fprintf(out, "Started %s on story %d\n", w.Agent, id)
+	plans, err := store.Plans(ctx, core.PlanDraft, core.PlanActive, core.PlanPaused, core.PlanDone, core.PlanArchived)
+	if err != nil {
+		return err
 	}
-	return nil
+	r := launch.Request{Actor: core.User, Agents: strings.Split(*with, ","), Folder: *folder, Fallback: "."}
+	for _, it := range items {
+		targets, err := launch.Targets(plans, it.kind, it.id)
+		if err != nil {
+			return fmt.Errorf("%s %d: %w", it.kind, it.id, err)
+		}
+		r.Targets = append(r.Targets, targets...)
+	}
+	windows, err := launch.New(store, c.Launch).Start(ctx, r)
+	for _, w := range windows {
+		where := "a new window"
+		if !launch.InTmux() {
+			where = "tmux session " + launch.SessionName(w.PlanID)
+		}
+		fmt.Fprintf(out, "Started %s on story %d in %s\n", w.Agent, w.StoryID, where)
+	}
+	return err
 }
 
 func listAgents(configPath string, out io.Writer) error {
