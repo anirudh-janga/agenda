@@ -22,8 +22,8 @@ Colors adapt to light and dark terminals.
 - A capable model writes the plan. Any model can carry it out later, because each story holds everything it needs.
 - Several models can review a draft. Their **revisions** stay in the same plan until one becomes [the final version](#review-a-plan).
 - **Human checks** are what you look at when a wave is finished. The next wave waits until [you pass them](#check-a-wave-yourself).
-- **Messages** connect agents, agenda and you. Each one is delivered again until it is acked, so you can see what was read.
-- **Routines** send a prompt to an agent, or a reminder to you, on a cron schedule.
+- **Messages** are how agents talk to each other, also across different programs such as Claude Code and Codex. Each one is delivered again until it is acked. You can read along, but [what needs you](#what-needs-you) shows on the plans.
+- **Routines** send a prompt to an agent on a cron schedule.
 
 ## Set up
 
@@ -89,11 +89,20 @@ Then ask for what you want:
 
 > Work on agenda as builder-1 and keep going.
 
-> Every weekday at 9, have planner review my open plans and message me the next step.
+> Every weekday at 9, have planner review my open plans and note the next step.
 
 Every agent needs its own stable name. It can pass the name in each call, or have it in the URL: `http://127.0.0.1:7777/mcp?agent=builder-1`.
 
-A routine or message waits in the inbox until its agent next checks.
+A routine or message waits in the inbox until its agent next checks. What an agent notes when it finishes a routine shows under Routines.
+
+## What needs you
+
+Plans and waves say `needs you`, and the Plans tab counts everything that does:
+
+- a draft to review and activate
+- a blocked story: press `u` on it to answer. The agent gets your answer, and so does whoever claims the story next
+- a story whose agent is gone, because its window was closed: press `s` to start another
+- a [human check](#check-a-wave-yourself) that is ready
 
 ## Review a plan
 
@@ -120,7 +129,7 @@ A wave can have human checks, for results that need your eyes. Each has steps to
 
 > Add human checks to every wave of agenda plan 3 that has something to look at.
 
-When every story in a wave is finished, you get a message and the wave says `waiting for you`. Press `enter` on the wave, and on the check to open its steps. Follow them, then press `v` to record whether it passed.
+When every story in a wave is finished, the plan says `needs you` and the wave `waiting for you`. Press `enter` on the wave, and on the check to open its steps. Follow them, then press `v` to record whether it passed.
 
 - Only you can record the result. Agents can write and improve the steps, but not pass a check.
 - The next wave, or the end of the plan, waits until every check has passed.
@@ -160,7 +169,7 @@ Or press `s` in the UI on a plan, wave, story or task, and choose the agent with
 - Agents start in the plan's folder. The first start uses `-folder DIR`, or the folder you are in, and agenda remembers it.
 - Each agent keeps its own permission prompts, and needs the agenda plugin or MCP server set up.
 - `o` goes to a story's window. If agenda does not run in tmux itself, it attaches to the session; detach with `ctrl+b d` to come back.
-- agenda notices when a window closes, while its UI or `agenda serve` runs. If the story was not finished, you get a message.
+- agenda notices when a window closes, while its UI or `agenda serve` runs. If the story was not finished, it says `agent gone` and `needs you` on its plan.
 
 Antigravity can install the plugin from a clone: `agy plugin install ./plugin`.
 
@@ -201,7 +210,6 @@ opencode = ["opencode", "--prompt", "{prompt}"]
 | `a` `p` `u` | On plans: activate, pause, unblock a story. `a` on a revision makes it final |
 | `v` | Record the result of a human check |
 | `L` `R` `x` | On plans: add a link, set the repository, remove the selected link |
-| `c` `r` `a` | On messages: compose, reply, ack |
 | `p` `x` | On routines: pause or resume, run now |
 | `?` `q` | Help, quit |
 

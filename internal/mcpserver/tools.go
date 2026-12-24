@@ -400,7 +400,7 @@ func addWorkTools(s *mcp.Server, store *core.Store, log *slog.Logger) {
 			return progress(store.CompleteStory(ctx, agent, in.StoryID, in.Summary))
 		})
 	add(s, store, log, false, "block_story",
-		"Say you cannot go on and what you need. The person and the planner are told. You are free to claim another story.",
+		"Say you cannot go on and what you need. The person sees it on the story and the planner gets a message. You are free to claim another story.",
 		func(ctx context.Context, agent string, in reasonIn) (any, error) {
 			return progress(store.BlockStory(ctx, agent, in.StoryID, in.Reason))
 		})
@@ -475,14 +475,14 @@ type listAgentsIn struct{ caller }
 
 func addMessageTools(s *mcp.Server, store *core.Store, log *slog.Logger) {
 	add(s, store, log, false, "send_message",
-		"Send a message to an agent, to the person ('user'), to agenda or to 'all', or reply to one. They get it the next time they check their inbox.",
+		"Send a message to another agent, to agenda or to 'all' agents, or reply to one. They get it the next time they check their inbox. The person does not get messages: use block_story when you need them.",
 		func(ctx context.Context, agent string, in sendIn) (any, error) {
 			sent, err := store.Send(ctx, agent, in.NewMessage)
 			if err != nil {
 				return nil, err
 			}
 			out := map[string]any{"sent": sent}
-			if to := sent[0].Recipient; len(sent) == 1 && to != core.User && to != core.System {
+			if to := sent[0].Recipient; len(sent) == 1 && to != core.System {
 				agents, err := store.Agents(ctx)
 				if err != nil {
 					return nil, err

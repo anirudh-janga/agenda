@@ -279,7 +279,7 @@ func (s *Store) BlockStory(ctx context.Context, agent string, storyID int64, rea
 			s.log(tx, b.PlanID, storyID, agent, "story_blocked", reason),
 			// From the agent rather than agenda, so that a reply reaches it.
 			s.tell(tx, agent, b.PlanID, storyID, fmt.Sprintf("Story %d is blocked", storyID),
-				fmt.Sprintf("I cannot go on with %q:\n%s", b.Story.Title, reason), User, planner))
+				fmt.Sprintf("I cannot go on with %q:\n%s", b.Story.Title, reason), planner))
 	})
 }
 
@@ -476,10 +476,10 @@ func (s *Store) advance(tx *sql.Tx, plan *Plan, from *Wave) error {
 		return errors.Join(
 			s.setPlanStatus(tx, plan.ID, System, PlanDone),
 			s.notify(tx, plan.ID, 0, fmt.Sprintf("Plan %d is done", plan.ID),
-				fmt.Sprintf("Every story in %q is finished.", plan.Title), User, plan.CreatedBy))
+				fmt.Sprintf("Every story in %q is finished.", plan.Title), plan.CreatedBy))
 	}
 	if next.Position >= from.Position && plan.State(next) == WaveValidating {
-		return s.askPerson(tx, plan, next)
+		return s.readyForPerson(tx, plan, next)
 	}
 	if next.Position > from.Position {
 		if err := s.log(tx, plan.ID, 0, System, "wave_opened", fmt.Sprintf("Wave %d %q is open", next.Position, next.Title)); err != nil {

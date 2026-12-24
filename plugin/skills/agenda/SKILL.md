@@ -26,7 +26,7 @@ Then call `introduce_self` once with the program you run in and the exact model 
 | Add to or review a stage of a plan | agenda-wave |
 | Carry out a story | agenda-story |
 | Break down or work through steps | agenda-task |
-| Talk to agents or the person | agenda-messages |
+| Talk to other agents | agenda-messages |
 | Set up or do recurring work | agenda-routines |
 
 To see where things stand, use `list_plans`, then `get_plan` for one plan, then `get_story` for one story.

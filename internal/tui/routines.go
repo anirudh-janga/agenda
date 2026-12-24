@@ -18,7 +18,7 @@ func (routines) name() string  { return "Routines" }
 func (routines) hints() string { return "p pause or resume  x run now" }
 
 func (routines) empty(*app) string {
-	return "No routines yet.\n\nA routine sends a prompt to an agent, or a reminder to you, on a schedule. Ask an agent to create one, for example: \"Every weekday at 9, review my open plans and message me the next step.\""
+	return "No routines yet.\n\nA routine sends a prompt to an agent on a schedule. Ask an agent to create one, for example: \"Every weekday at 9, have planner review my open plans and note the next step.\""
 }
 
 func (routines) rows(a *app) []row {

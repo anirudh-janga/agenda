@@ -35,10 +35,10 @@ Attach what you produced with `add_link` and the `story_id`: the pull request, t
 
 The story is now `verifying`. Carry out each post-success check for real and record it with `record_checks`. When the last one passes, the story is done. If one fails, the story goes back to in progress: fix it, complete it again, and repeat the check.
 
-Some checks take time or need the person. Send `user` a message with exactly what to try and what to report. While you wait you can claim another story, then come back and record the result.
+Some checks take time or need the person. For those that need the person, ask in your own conversation if they are there. Otherwise call `block_story` with exactly what to try and what to report. Once they answer, claim the story again by its ID, complete it again and record the result with their words as evidence. While you wait you can claim another story.
 
 ## If you cannot go on
 
-Call `block_story` with what you tried and what you need, as a question that can be answered. The person and the planner are told, and you are free to take another story. When the answer arrives in your inbox, claim the story again by its ID.
+Call `block_story` with what you tried and what you need, as a question that can be answered. The story is marked as needing the person, the planner gets a message, and you are free to take another story. When the answer arrives in your inbox, claim the story again by its ID.
 
 If you have to stop for another reason, `add_note` with where you got to, then `release_story` so someone else can continue.

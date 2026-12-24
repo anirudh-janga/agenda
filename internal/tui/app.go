@@ -504,7 +504,7 @@ func (a *app) header() string {
 	left := badge.Render(" agenda ")
 	for i, s := range a.screens {
 		label := fmt.Sprintf(" %d %s ", i+1, s.name())
-		if n := a.waiting(); n > 0 && s.name() == "Messages" {
+		if n := a.waiting(); n > 0 && s.name() == "Plans" {
 			label = fmt.Sprintf(" %d %s (%d) ", i+1, s.name(), n)
 		}
 		if i == a.tab {
@@ -639,7 +639,6 @@ const helpText = `
    L  R  x           add a link; set the repository; remove a link
    s                 start agents on a plan, wave, story or task
    o                 go to the tmux window of a story
-   c  r  a           on messages: compose, reply, ack
    p  x              on routines: pause or resume, run now
    f                 on plans and logs: choose what to show
 

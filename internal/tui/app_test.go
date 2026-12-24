@@ -266,29 +266,24 @@ func (h harness) typeText(s string) {
 	}
 }
 
-func TestMessageRoundTrip(t *testing.T) {
+func TestMessagesCanOnlyBeRead(t *testing.T) {
 	h := start(t, 100, 30)
 	ctx := t.Context()
-	if err := h.Store.Seen(ctx, "bob"); err != nil {
-		t.Fatal(err)
-	}
 	h.press("2")
 	h.see("No messages yet")
-	h.press("c")
-	h.see("New message", "Agents: bob")
-	h.wellFormed()
-	h.typeText("bob")
-	h.press("tab")
-	h.typeText("quick question")
-	h.press("enter")
-	h.typeText("Are you stuck?")
-	h.press("ctrl+s")
-	h.see("Sent", "user → bob", "quick question")
+	if _, err := h.Store.Send(ctx, "ann", core.NewMessage{To: "bob", Subject: "quick question", Body: "Are you stuck?"}); err != nil {
+		t.Fatal(err)
+	}
+	h.press("c", "r", "a")
+	if h.form != nil {
+		t.Error("the user can write a message")
+	}
+	h.see("ann → bob", "quick question")
 	h.press("d")
-	h.see("sent, not read")
+	h.see("sent, not read", "Are you stuck?")
 
 	in, err := h.Store.Inbox(ctx, "bob", 0)
-	if err != nil || len(in) != 1 || in[0].Body != "Are you stuck?" {
+	if err != nil || len(in) != 1 {
 		t.Fatalf("unexpected inbox %+v, %v", in, err)
 	}
 	h.refresh()
@@ -300,27 +295,32 @@ func TestMessageRoundTrip(t *testing.T) {
 	h.see("✓ acked", "all good")
 }
 
-func TestReplyAcksAndReachesTheAgent(t *testing.T) {
+func TestPlansShowWhatNeedsTheUser(t *testing.T) {
 	h := start(t, 100, 30)
-	h.create(newPlan("Alpha", "one"))
-	b, err := h.Store.ClaimNext(t.Context(), "bob", 0)
+	draft := newPlan("Beta", "three")
+	draft.Activate = false
+	h.create(draft)
+	plan := h.create(newPlan("Alpha", "one", "two"))
+	ctx := t.Context()
+	b, err := h.Store.ClaimNext(ctx, "bob", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.Store.BlockStory(t.Context(), "bob", b.Story.ID, "Which color?"); err != nil {
+	if _, err := h.Store.BlockStory(ctx, "bob", b.Story.ID, "Which color?"); err != nil {
+		t.Fatal(err)
+	}
+	w, _, err := h.Store.ReserveWindow(ctx, core.User, plan.Waves[0].Stories[1].ID, "claude", 9)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := h.Store.WindowClosed(ctx, w); err != nil {
 		t.Fatal(err)
 	}
 	h.refresh()
-	h.see("Messages (1)")
-	h.press("2", "r")
-	h.press("ctrl+s")
-	h.see("body is required", "Reply") // refused, and still open
-	h.typeText("Blue")
-	h.press("ctrl+s")
-	h.see("Re: Story 1 is blocked", "user → bob · sent, not read · just now")
-	if h.waiting() != 0 {
-		t.Error("replying did not ack the original")
-	}
+	h.see("Plans (3)", "draft · ", "needs you", "0 of 2 stories · needs you (2)")
+	h.press("E")
+	h.see("Which color?", "agent gone")
+	h.wellFormed()
 }
 
 func TestPlanActionsAndUnblock(t *testing.T) {
@@ -754,12 +754,12 @@ func TestTabsFitNextToTheAddress(t *testing.T) {
 	h.data.server = true
 	h.see("5 Logs", "● 127.0.0.1:7777")
 	for range 12 { // a longer count needs the room
-		if _, err := h.Store.Send(t.Context(), "bob", core.NewMessage{To: core.User, Subject: "s", Body: "b"}); err != nil {
-			t.Fatal(err)
-		}
+		n := newPlan("Alpha", "one")
+		n.Activate = false
+		h.create(n)
 	}
 	h.refresh()
 	h.data.server = true
-	h.see("Messages (12)", "5 Logs")
+	h.see("Plans (12)", "5 Logs")
 	h.wellFormed()
 }

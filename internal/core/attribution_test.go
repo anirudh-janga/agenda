@@ -153,13 +153,13 @@ func TestAttributionOfPastWork(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "agenda.db")
 	db := must[*sql.DB](t)(sql.Open("sqlite", path))
 	files := must[[]string](t)(fs.Glob(migrations, "migrations/*.sql"))
-	for _, name := range files[:7] {
+	for _, name := range files[:8] {
 		if _, err := db.Exec(string(must[[]byte](t)(migrations.ReadFile(name)))); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
 	}
 	for _, q := range []string{
-		"PRAGMA user_version = 7",
+		"PRAGMA user_version = 8",
 		"INSERT INTO plans (id, title, goal, context, kind, status, created_by, created_at, updated_at) VALUES (1, 'P', 'g', '', 'software', 'active', 'planner', 1, 1)",
 		"INSERT INTO waves (id, plan_id, position, title, goal) VALUES (1, 1, 1, 'W', '')",
 		"INSERT INTO stories (id, wave_id, position, title, goal, details, status, assignee) VALUES (1, 1, 1, 'S', 'g', 'd', 'in_progress', 'claude-1')",

@@ -6,11 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
 
-// Everyone addresses a message to you and every agent seen recently.
+// Everyone addresses a message to every agent seen recently.
 const Everyone = "all"
 
 // recentAgent is how long an agent counts as around for broadcasts.
@@ -21,6 +22,10 @@ const inboxLimit = 50
 
 // Message is one message to one recipient. A zero ReadAt means it was not
 // delivered yet; a zero AckedAt means it will be delivered again.
+//
+// Messages are between agents, and agenda uses them to tell agents what
+// happened. The person takes no part: what waits for them shows on the plan
+// instead (see Plan.NeedsPerson).
 type Message struct {
 	ID        int64     `json:"id"`
 	Sender    string    `json:"from"`
@@ -52,13 +57,21 @@ type Agent struct {
 
 var agentName = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,62}$`)
 
-// Seen validates an agent's name and records that it is around.
-func (s *Store) Seen(ctx context.Context, name string) error {
+// validateAgent checks that name can be the name of an agent.
+func validateAgent(name string) error {
 	if !agentName.MatchString(name) {
 		return fmt.Errorf("agent name %q is not valid; use up to 63 lowercase letters, digits, dots, dashes or underscores", name)
 	}
 	if name == System || name == User || name == Everyone {
 		return fmt.Errorf("the name %q is reserved; choose another", name)
+	}
+	return nil
+}
+
+// Seen validates an agent's name and records that it is around.
+func (s *Store) Seen(ctx context.Context, name string) error {
+	if err := validateAgent(name); err != nil {
+		return err
 	}
 	now := s.now()
 	var last time.Time
@@ -127,16 +140,19 @@ func (s *Store) Agents(ctx context.Context) ([]*Agent, error) {
 
 // NewMessage describes a message to send.
 type NewMessage struct {
-	To      string `json:"to,omitempty" jsonschema:"an agent's name, 'user' for the person, 'agenda' for the system, or 'all'; may be left out when replying"`
+	To      string `json:"to,omitempty" jsonschema:"an agent's name, 'agenda' for the system, or 'all' agents; may be left out when replying"`
 	Subject string `json:"subject,omitempty" jsonschema:"short summary; may be left out when replying"`
 	Body    string `json:"body" jsonschema:"the message; say what you need back, if anything"`
 	StoryID int64  `json:"story_id,omitempty" jsonschema:"the story this is about"`
 	ReplyTo int64  `json:"reply_to,omitempty" jsonschema:"ID of the message being answered"`
 }
 
-// Send delivers a message to its recipient's inbox, or to several for "all".
-// Messages to agenda are acked and answered at once.
+// Send delivers an agent's message to its recipient's inbox, or to several for
+// "all". Messages to agenda are acked and answered at once.
 func (s *Store) Send(ctx context.Context, sender string, n NewMessage) ([]*Message, error) {
+	if err := validateAgent(sender); err != nil {
+		return nil, fmt.Errorf("only agents send messages: %w", err)
+	}
 	if err := required("body", &n.Body); err != nil {
 		return nil, err
 	}
@@ -183,17 +199,16 @@ func (s *Store) Send(ctx context.Context, sender string, n NewMessage) ([]*Messa
 			if err != nil {
 				return err
 			}
-			to = to[:0]
-			for _, name := range append(agents, User) {
-				if name != sender {
-					to = append(to, name)
-				}
-			}
+			to = slices.DeleteFunc(agents, func(name string) bool { return name == sender })
 			if len(to) == 0 {
 				return errors.New("nobody else is around to receive it")
 			}
-		case n.To != User && n.To != System && !agentName.MatchString(n.To):
-			return fmt.Errorf("%q is not a valid recipient", n.To)
+		case n.To == User:
+			return errors.New("messages are only between agents; if you need the person, use block_story and say what you need")
+		case n.To != System:
+			if err := validateAgent(n.To); err != nil {
+				return fmt.Errorf("to: %w", err)
+			}
 		}
 		for _, name := range to {
 			id, err := s.deliver(tx, &Message{Sender: sender, Recipient: name, Subject: n.Subject, Body: n.Body,
@@ -222,7 +237,7 @@ func (s *Store) answer(tx *sql.Tx, id int64, sender string, n NewMessage) error 
 	if _, err := tx.Exec("UPDATE messages SET read_at = ?1, acked_at = ?1 WHERE id = ?2", s.now().UnixMilli(), id); err != nil {
 		return err
 	}
-	body := `I answer automatically. Send "status" for where every open plan stands. To reach a person, write to "user".`
+	body := `I answer automatically. Send "status" for where every open plan stands. If you need the person, block your story and say what you need.`
 	if strings.EqualFold(n.Subject, "status") || strings.EqualFold(n.Body, "status") {
 		plans, err := loadPlans(tx, "status IN (?, 'draft', 'paused')", PlanActive)
 		if err != nil {
@@ -249,9 +264,10 @@ func (s *Store) notify(tx *sql.Tx, planID, storyID int64, subject, body string, 
 	return s.tell(tx, System, planID, storyID, subject, body, to...)
 }
 
-// tell sends a message from sender, once to each distinct other recipient.
+// tell sends a message from sender, once to each distinct other agent. Names
+// may include the person, who can own plans but gets no messages.
 func (s *Store) tell(tx *sql.Tx, sender string, planID, storyID int64, subject, body string, to ...string) error {
-	sent := map[string]bool{"": true, System: true, sender: true}
+	sent := map[string]bool{"": true, System: true, User: true, sender: true}
 	for _, name := range to {
 		if sent[name] {
 			continue

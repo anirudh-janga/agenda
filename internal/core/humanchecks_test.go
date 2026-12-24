@@ -38,8 +38,8 @@ func TestTheNextWaveWaitsForThePerson(t *testing.T) {
 	wantErr(t, err, "human checks")
 	_, err = s.ClaimStory(ctx, "w", p.Waves[1].Stories[0].ID, false)
 	wantErr(t, err, "later wave")
-	if in := must[[]*Message](t)(s.Inbox(ctx, User, 0)); len(in) != 1 || !strings.Contains(in[0].Subject, "ready for you to check") {
-		t.Errorf("the person got %+v", in)
+	if n := p.NeedsPerson(); n != 1 {
+		t.Errorf("%d things need the person, want the check", n)
 	}
 
 	// A failure goes to those who did the work.
@@ -47,9 +47,12 @@ func TestTheNextWaveWaitsForThePerson(t *testing.T) {
 	wantErr(t, err, "say what was wrong")
 	must[*Plan](t)(s.RecordHumanCheck(ctx, check.ID, false, "it is dark"))
 	for _, name := range []string{"w", "planner"} {
-		if in := must[[]*Message](t)(s.Inbox(ctx, name, 0)); len(in) != 1 || in[0].Sender != User || !strings.Contains(in[0].Body, "it is dark") {
+		if in := must[[]*Message](t)(s.Inbox(ctx, name, 0)); len(in) != 1 || in[0].Sender != System || !strings.Contains(in[0].Body, "it is dark") {
 			t.Errorf("%s got %+v", name, in)
 		}
+	}
+	if n := must[*Plan](t)(s.Plan(ctx, p.ID)).NeedsPerson(); n != 0 {
+		t.Errorf("%d things need the person while the agents fix it", n)
 	}
 	p = must[*Plan](t)(s.AddStories(ctx, "w", p.Waves[0].ID, []NewStory{story("fix")}))
 	if got := p.State(p.Waves[0]); got != WaveOpen {
@@ -64,8 +67,8 @@ func TestTheNextWaveWaitsForThePerson(t *testing.T) {
 	if c := p.Waves[0].HumanChecks[0]; c.Status != CheckPending {
 		t.Errorf("the check is still %s", c.Status)
 	}
-	if in := must[[]*Message](t)(s.Inbox(ctx, User, 0)); len(in) != 2 {
-		t.Errorf("the person was asked %d times, want 2", len(in))
+	if n := p.NeedsPerson(); n != 1 {
+		t.Errorf("%d things need the person, want the check again", n)
 	}
 
 	p = must[*Plan](t)(s.RecordHumanCheck(ctx, check.ID, true, "lovely"))
