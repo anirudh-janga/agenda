@@ -20,6 +20,8 @@ const (
 	taskKey  = 't'
 	humanKey = 'h' // with a path for its parts and steps: "h7/setup/0"
 
+	// revisionsKey is the row that holds all revisions of a plan, by its ID.
+	revisionsKey = 'R'
 	// Rows inside a revision add a path to its key: "r7/critique", "r7/0" for
 	// its first wave, "r7/0/2" for the third story of that and "r7/0/human/1"
 	// for its second human check.
@@ -105,10 +107,7 @@ func (p *plans) rows(a *app) []row {
 		if !a.isOpen(key) {
 			continue
 		}
-		reviewing := plan.Status == core.PlanDraft || plan.UnderReview()
-		if reviewing {
-			rows = append(rows, revisionRows(a, plan)...)
-		}
+		rows = append(rows, revisionRows(a, plan)...)
 		for _, w := range plan.Waves {
 			closed, total := w.Progress()
 			key, style := makeKey(waveKey, w.ID), plain
@@ -143,44 +142,53 @@ func (p *plans) rows(a *app) []row {
 				rows = append(rows, a.stepRows(key, 3, &c.NewHumanCheck)...)
 			}
 		}
-		if !reviewing { // only history now, so after the work
-			rows = append(rows, revisionRows(a, plan)...)
-		}
 	}
 	return rows
 }
 
-// revisionRows lists the revisions of a plan. An open one shows its critique,
-// waves and stories.
+// revisionRows puts the revisions of a plan under one row. An open revision
+// shows its critique, waves and stories.
 func revisionRows(a *app, plan *core.Plan) []row {
-	var rows []row
+	if len(plan.Revisions) == 0 {
+		return nil
+	}
+	final := ""
+	if r := plan.Final(); r != nil {
+		final = fmt.Sprintf("revision %d is final", r.Number)
+	}
+	group := makeKey(revisionsKey, plan.ID)
+	rows := []row{{key: group, depth: 1, branch: true, mark: cyan.Render("◇"), title: "Revisions",
+		facts: dots(count(len(plan.Revisions), "revision"), final)}}
+	if !a.isOpen(group) {
+		return rows
+	}
 	for _, r := range plan.Revisions {
 		key := makeKey(revisionKey, r.ID)
-		rows = append(rows, row{key: key, depth: 1, branch: r.Changes,
+		rows = append(rows, row{key: key, depth: 2, branch: r.Changes,
 			mark: revisionMark(r), title: fmt.Sprintf("Revision %d", r.Number),
 			facts: dots(revisionKind(r), oneLine(r.Author), oneLine(r.Summary))})
 		n := a.data.contents[r.ID]
 		if n == nil || !a.isOpen(key) {
 			continue
 		}
-		rows = append(rows, row{key: key + "/critique", depth: 2, mark: cyan.Render("✎"),
+		rows = append(rows, row{key: key + "/critique", depth: 3, mark: cyan.Render("◇"),
 			title: "Critique and changes", facts: dots(oneLine(r.Summary))})
 		for i, w := range n.Waves {
 			key := fmt.Sprintf("%s/%d", key, i)
-			rows = append(rows, row{key: key, depth: 2, branch: true, mark: dim.Render("○"),
+			rows = append(rows, row{key: key, depth: 3, branch: true, mark: dim.Render("○"),
 				title: fmt.Sprintf("%d. %s", i+1, oneLine(w.Title)), facts: dots(count(len(w.Stories), "story"))})
 			if !a.isOpen(key) {
 				continue
 			}
 			for j, st := range w.Stories {
-				rows = append(rows, row{key: fmt.Sprintf("%s/%d", key, j), depth: 3, mark: dim.Render("○"),
+				rows = append(rows, row{key: fmt.Sprintf("%s/%d", key, j), depth: 4, mark: dim.Render("○"),
 					title: oneLine(st.Title), facts: dots(revisedTasks(&st), oneLine(st.Goal))})
 			}
 			for j, c := range w.HumanChecks {
 				key := fmt.Sprintf("%s/human/%d", key, j)
-				rows = append(rows, row{key: key, depth: 3, branch: true, mark: dim.Render("○"),
+				rows = append(rows, row{key: key, depth: 4, branch: true, mark: dim.Render("○"),
 					title: oneLine(c.Title), facts: dots("human check")})
-				rows = append(rows, a.stepRows(key, 4, &c)...)
+				rows = append(rows, a.stepRows(key, 5, &c)...)
 			}
 		}
 	}
@@ -323,7 +331,7 @@ func revisionMark(r *core.Revision) string {
 	if r.Final {
 		return glyph(core.StoryDone)
 	}
-	return cyan.Render("✎")
+	return cyan.Render("◇")
 }
 
 func revisionKind(r *core.Revision) string {
@@ -468,7 +476,7 @@ func (p *plans) key(a *app, key, selected string) tea.Cmd {
 		// "E" leaves revisions closed: each holds a whole plan.
 		maps.DeleteFunc(p.open, func(key string, _ bool) bool {
 			kind, _ := parseKey(key)
-			return kind == revisionKey || kind == humanKey
+			return kind == revisionKey || kind == revisionsKey || kind == humanKey
 		})
 		for _, plan := range a.data.plans {
 			p.open[makeKey(planKey, plan.ID)] = key == "E"
@@ -541,6 +549,11 @@ func (p *plans) detail(a *app, key string, d *doc) {
 			p.planDetail(a, plan, d)
 			return
 		}
+		if kind == revisionsKey && plan.ID == id {
+			d.text(bold, plan.Title)
+			listRevisions(a, plan, d)
+			return
+		}
 		for _, w := range plan.Waves {
 			if kind == waveKey && w.ID == id {
 				p.waveDetail(plan, w, d)
@@ -574,14 +587,19 @@ func (p *plans) planDetail(a *app, plan *core.Plan, d *doc) {
 		closed, total := w.Progress()
 		d.entry(glyph(plan.State(w)), fmt.Sprintf("%d. %s", w.Position, w.Title), word(plan.State(w)), progress(closed, total))
 	}
-	if len(plan.Revisions) > 0 {
-		d.heading("Revisions")
-		for _, r := range plan.Revisions {
-			d.entry(revisionMark(r), fmt.Sprintf("Revision %d", r.Number), revisionKind(r), r.Author, ago(r.CreatedAt, a.now), r.Summary)
-		}
-	}
+	listRevisions(a, plan, d)
 	d.text(dim, fmt.Sprintf("\nPlanned by %s · %s", plan.CreatedBy, ago(plan.CreatedAt, a.now)))
 	p.activity(a, makeKey(planKey, plan.ID), d)
+}
+
+func listRevisions(a *app, plan *core.Plan, d *doc) {
+	if len(plan.Revisions) == 0 {
+		return
+	}
+	d.heading("Revisions")
+	for _, r := range plan.Revisions {
+		d.entry(revisionMark(r), fmt.Sprintf("Revision %d", r.Number), revisionKind(r), r.Author, ago(r.CreatedAt, a.now), r.Summary)
+	}
 }
 
 // revisionDetail describes a revision, or the wave or story of it that key names.
@@ -771,7 +789,7 @@ func (p *plans) activity(a *app, key string, d *doc) {
 	for _, e := range a.data.activity {
 		mark := dim.Render("·")
 		if e.Kind == "note" {
-			mark = cyan.Render("✎")
+			mark = cyan.Render("◇")
 		}
 		d.entry(mark, e.Text, oneLine(e.Actor)+dot+ago(e.At, a.now))
 	}

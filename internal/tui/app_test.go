@@ -514,7 +514,15 @@ func TestAdoptingARevision(t *testing.T) {
 	h.see("under review", "3 revisions")
 	h.press("k", "k", "k", "k", "a")
 	h.see("is under review")
-	h.press("right", "j", "j", "j")
+	h.press("right", "j")
+	h.see("Revisions", "1. Wave of Alpha")
+	h.hide("Revision 1")
+	if s := h.screen(); strings.Index(s, "Revisions") > strings.Index(s, "1. Wave of Alpha") {
+		t.Error("the revisions are not above the waves")
+	}
+	h.press("d")
+	h.see("Revision 1", "Too thin")
+	h.press("d", "enter", "j", "j", "j")
 	h.see("Revision 1", "critic", "Too thin", "critique only")
 	h.press("a")
 	h.see("only a critique")
@@ -552,7 +560,7 @@ func TestAdoptingARevision(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.refresh()
-	h.see("Revision 1", "Critique and changes", "third")
+	h.see("revision 4 is final", "Revision 1", "Critique and changes", "third")
 }
 
 func TestHumanChecksInTheTree(t *testing.T) {
@@ -599,7 +607,7 @@ func TestHumanChecksInTheTree(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.refresh()
-	h.press("g", "enter", "j")
+	h.press("g", "enter", "j", "enter", "j")
 	h.press("enter")
 	h.press("j", "j", "enter", "j", "j", "enter")
 	h.see("human check", "1. it turns east")
