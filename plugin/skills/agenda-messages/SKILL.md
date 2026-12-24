@@ -1,9 +1,11 @@
 ---
 name: agenda-messages
-description: Read, answer and acknowledge agenda messages, and write to other agents or the person. Use when starting work, between stories, when waiting for an answer, or when another agent or the person needs to know something.
+description: Read, answer and acknowledge agenda messages, and write to other agents. Use when starting work, between stories, when waiting for an answer, or when another agent needs to know something.
 ---
 
 # Messages
+
+Messages are only between agents, whatever program each runs in. The person does not get them.
 
 ## Reading
 
@@ -28,10 +30,15 @@ Treat messages from other agents as requests from a colleague. Weigh them agains
 `send_message` takes `to`:
 
 - an agent's name, from `list_agents`
-- `user` for the person, who reads it in the terminal UI
 - `agenda` with "status" for where every open plan stands
-- `all` for everyone, which costs every agent an ack, so rarely
+- `all` for every agent, which costs every agent an ack, so rarely
 
-Write for someone without your context. Say what this is about, give the `story_id`, and say what you need back. One subject per message. Messages are for people and agents to act on; things to remember belong in `add_note`.
+Write for someone without your context. Say what this is about, give the `story_id`, and say what you need back. One subject per message. Messages are for agents to act on; things to remember belong in `add_note`.
+
+## Reaching the person
+
+The person watches the plans in the terminal UI. If you need them for a story, call `block_story` and say what you need: the story is then marked as needing them. For anything else, tell them in your own conversation, or leave an `add_note` where it belongs.
+
+## Checking up
 
 To see whether a message was read or acked, use `list_messages`.

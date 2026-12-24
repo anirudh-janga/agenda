@@ -95,7 +95,7 @@ func (s *Store) AddHumanChecks(ctx context.Context, actor string, waveID int64, 
 		}
 		for _, w := range p.Waves {
 			if w.ID == waveID && p.Status == PlanActive && p.State(w) == WaveValidating {
-				return planID, s.askPerson(tx, p, w)
+				return planID, s.readyForPerson(tx, p, w)
 			}
 		}
 		return planID, nil
@@ -196,8 +196,8 @@ func (s *Store) RecordHumanCheck(ctx context.Context, id int64, passed bool, not
 			for _, st := range w.Stories {
 				to = append(to, st.Assignee)
 			}
-			return p.ID, s.tell(tx, User, p.ID, 0, fmt.Sprintf("Wave %d failed a human check", w.Position),
-				fmt.Sprintf("%q did not pass:\n%s\n\nAdd a story to wave %d (ID %d) that fixes it, unless somebody already has. I will be asked to check again when it is done.",
+			return p.ID, s.notify(tx, p.ID, 0, fmt.Sprintf("Wave %d failed a human check", w.Position),
+				fmt.Sprintf("The person looked at %q and it did not pass:\n%s\n\nAdd a story to wave %d (ID %d) that fixes it, unless somebody already has. They will check again when it is done.",
 					c.Title, note, w.Position, w.ID), to...)
 		}
 		if p, err = loadPlan(tx, p.ID); err != nil {
@@ -210,23 +210,13 @@ func (s *Store) RecordHumanCheck(ctx context.Context, id int64, passed bool, not
 	})
 }
 
-// askPerson tells the person that a wave is ready to look at. Checks that
-// failed before are open again, since work was done after that.
-func (s *Store) askPerson(tx *sql.Tx, p *Plan, w *Wave) error {
+// readyForPerson records that a wave is ready for the person to look at. Checks
+// that failed before are open again, since work was done after that.
+func (s *Store) readyForPerson(tx *sql.Tx, p *Plan, w *Wave) error {
 	if _, err := tx.Exec("UPDATE human_checks SET status = 'pending' WHERE wave_id = ? AND status = 'failed'", w.ID); err != nil {
 		return err
 	}
-	var titles []string
-	for _, c := range w.HumanChecks {
-		if c.Status != CheckPassed {
-			titles = append(titles, "- "+c.Title)
-		}
-	}
-	return errors.Join(
-		s.log(tx, p.ID, 0, System, "wave_validating", fmt.Sprintf("Wave %d %q is ready for the person to check", w.Position, w.Title)),
-		s.notify(tx, p.ID, 0, fmt.Sprintf("Wave %d %q is ready for you to check", w.Position, w.Title),
-			fmt.Sprintf("Every story in this wave of plan %d %q is finished. Open the wave under Plans, select a check to see its steps, and press v to record the result:\n%s",
-				p.ID, p.Title, strings.Join(titles, "\n")), User))
+	return s.log(tx, p.ID, 0, System, "wave_validating", fmt.Sprintf("Wave %d %q is ready for the person to check", w.Position, w.Title))
 }
 
 func insertHumanChecks(tx *sql.Tx, waveID int64, checks []NewHumanCheck) error {

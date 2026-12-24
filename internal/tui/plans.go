@@ -101,7 +101,7 @@ func (p *plans) rows(a *app) []row {
 		key := makeKey(planKey, plan.ID)
 		rows = append(rows, row{key: key, branch: true,
 			mark: glyph(plan.Status), title: bold.Render(oneLine(plan.Title)),
-			facts: dots(state(plan.Status), bar(closed, total, 8), progress(closed, total), oneLine(plan.Kind), review(plan), waiting(plan))})
+			facts: dots(state(plan.Status), bar(closed, total, 8), progress(closed, total), oneLine(plan.Kind), review(plan), needsYou(plan.NeedsPerson()))})
 		if !a.isOpen(key) {
 			continue
 		}
@@ -112,12 +112,16 @@ func (p *plans) rows(a *app) []row {
 		for _, w := range plan.Waves {
 			closed, total := w.Progress()
 			key, style := makeKey(waveKey, w.ID), plain
+			needs := ""
+			if plan.State(w) != core.WaveValidating { // which says so itself
+				needs = needsYou(plan.NeedsPersonIn(w))
+			}
 			if plan.State(w) == core.WaveLocked {
 				style = dim
 			}
 			rows = append(rows, row{key: key, depth: 1, branch: true,
 				mark: glyph(plan.State(w)), title: style.Render(fmt.Sprintf("%d. %s", w.Position, oneLine(w.Title))),
-				facts: dots(state(plan.State(w)), progress(closed, total))})
+				facts: dots(state(plan.State(w)), progress(closed, total), needs)})
 			if !a.isOpen(key) {
 				continue
 			}
@@ -125,7 +129,7 @@ func (p *plans) rows(a *app) []row {
 				key := makeKey(storyKey, st.ID)
 				rows = append(rows, row{key: key, depth: 2, branch: len(st.Tasks) > 0,
 					mark: glyph(st.Status), title: style.Render(oneLine(st.Title)),
-					facts: dots(state(st.Status), oneLine(st.Assignee), a.windowFact(st), tasksDone(st), oneLine(st.BlockedReason))})
+					facts: dots(state(st.Status), oneLine(st.Assignee), a.windowFact(st), agentGone(st), tasksDone(st), oneLine(st.BlockedReason))})
 				if !a.isOpen(key) {
 					continue
 				}
@@ -257,12 +261,31 @@ func (a *app) stepRows(key string, depth int, c *core.NewHumanCheck) []row {
 	return rows
 }
 
-// waiting says that a plan cannot go on without the person.
-func waiting(plan *core.Plan) string {
-	if w := plan.CurrentWave(); w != nil && plan.Status == core.PlanActive && plan.State(w) == core.WaveValidating {
-		return state(core.WaveValidating)
+// needsYou marks a row with how many things in it wait for the user.
+func needsYou(n int) string {
+	switch n {
+	case 0:
+		return ""
+	case 1:
+		return yellow.Render("needs you")
 	}
-	return ""
+	return yellow.Render(fmt.Sprintf("needs you (%d)", n))
+}
+
+// waiting counts what waits for the user in all plans.
+func (a *app) waiting() (n int) {
+	for _, plan := range a.data.plans {
+		n += plan.NeedsPerson()
+	}
+	return n
+}
+
+// agentGone says that the agent on a story was lost.
+func agentGone(st *core.Story) string {
+	if !st.AgentGone {
+		return ""
+	}
+	return yellow.Render("agent gone")
 }
 
 // findHumanCheck returns a human check with the plan and wave it is in.
@@ -729,10 +752,14 @@ func (p *plans) waveDetail(plan *core.Plan, w *core.Wave, d *doc) {
 
 func (p *plans) storyDetail(a *app, st *core.Story, d *doc) {
 	d.text(bold, st.Title)
-	d.facts(glyph(st.Status)+" "+state(st.Status), fmt.Sprintf("story %d", st.ID), oneLine(st.Assignee), a.windowFact(st), tasksDone(st))
+	d.facts(glyph(st.Status)+" "+state(st.Status), fmt.Sprintf("story %d", st.ID), oneLine(st.Assignee), a.windowFact(st), agentGone(st), tasksDone(st))
 	if st.BlockedReason != "" {
 		d.heading("Blocked")
 		d.text(red, st.BlockedReason)
+		d.text(yellow, "Press u to answer.")
+	}
+	if st.AgentGone {
+		d.text(yellow, "The window of its agent was closed before the story was finished. Press s to start another agent.")
 	}
 	d.section("Goal", st.Goal)
 	d.section("Result", st.Summary)

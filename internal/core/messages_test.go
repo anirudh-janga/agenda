@@ -62,16 +62,99 @@ func TestBroadcastHasOneAckPerRecipient(t *testing.T) {
 	s, ctx := newStore(t), t.Context()
 	seen(t, s, "old")
 	s.now = func() time.Time { return time.Now().Add(recentAgent + time.Hour) }
-	seen(t, s, "ann", "bob")
+	seen(t, s, "ann", "bob", "carol")
 	sent := must[[]*Message](t)(s.Send(ctx, "ann", NewMessage{To: Everyone, Subject: "s", Body: "b"}))
-	if len(sent) != 2 || sent[0].Recipient != "bob" || sent[1].Recipient != User {
+	if len(sent) != 2 || sent[0].Recipient != "bob" || sent[1].Recipient != "carol" {
 		t.Fatalf("unexpected recipients: %+v", sent)
 	}
 	if err := s.Ack(ctx, "bob", []int64{sent[0].ID}, ""); err != nil {
 		t.Fatal(err)
 	}
-	if len(must[[]*Message](t)(s.Inbox(ctx, User, 0))) != 1 {
+	if len(must[[]*Message](t)(s.Inbox(ctx, "carol", 0))) != 1 {
 		t.Error("one recipient's ack affected another")
+	}
+}
+
+func TestMessagesAreOnlyBetweenAgents(t *testing.T) {
+	s, ctx := newStore(t), t.Context()
+	_, err := s.Send(ctx, "ann", NewMessage{To: User, Subject: "s", Body: "b"})
+	wantErr(t, err, "block_story")
+	_, err = s.Send(ctx, User, NewMessage{To: "ann", Subject: "s", Body: "b"})
+	wantErr(t, err, "only agents send messages")
+	_, err = s.CreateRoutine(ctx, "ann", NewRoutine{Name: "n", Schedule: "@daily", Timezone: "UTC", To: User, Prompt: "p"})
+	wantErr(t, err, "one agent")
+
+	// The person can own a plan without getting messages about it.
+	must[*Plan](t)(s.CreatePlan(ctx, User, twoWaves()))
+	seen(t, s, "w")
+	must[*Brief](t)(s.BlockStory(ctx, "w", must[*Brief](t)(s.ClaimNext(ctx, "w", 0)).Story.ID, "need a key"))
+	if in := must[[]*Message](t)(s.Inbox(ctx, User, 0)); len(in) != 0 {
+		t.Errorf("the person got %q", subjects(in))
+	}
+}
+
+func TestThePlanShowsWhatNeedsThePerson(t *testing.T) {
+	s, ctx := newStore(t), t.Context()
+	n := twoWaves()
+	n.Activate = false
+	p := must[*Plan](t)(s.CreatePlan(ctx, "planner", n))
+	needs := func(when string, want int) {
+		t.Helper()
+		if got := must[*Plan](t)(s.Plan(ctx, p.ID)).NeedsPerson(); got != want {
+			t.Errorf("%s, %d things need the person, want %d", when, got, want)
+		}
+	}
+	needs("as a draft", 1)
+	must[*Plan](t)(s.SetPlanStatus(ctx, User, p.ID, PlanActive))
+	needs("when active", 0)
+
+	st := p.Waves[0].Stories[0]
+	w, _, err := s.ReserveWindow(ctx, User, st.ID, "claude", 9)
+	if err != nil {
+		t.Fatal(err)
+	}
+	needs("with an agent at work", 0)
+	if err := s.WindowClosed(ctx, w); err != nil {
+		t.Fatal(err)
+	}
+	needs("with the agent gone", 1)
+	s.now = func() time.Time { return time.Now().Add(time.Minute) }
+	seen(t, s, w.Agent) // it went on somewhere else
+	needs("with the agent back", 0)
+	must[*Brief](t)(s.BlockStory(ctx, w.Agent, st.ID, "need a key"))
+	needs("when blocked", 1)
+	must[*Plan](t)(s.SetPlanStatus(ctx, User, p.ID, PlanPaused))
+	needs("when paused", 0)
+}
+
+func TestOldMessagesToThePersonAreClosed(t *testing.T) {
+	s, ctx := newStore(t), t.Context()
+	r := must[*Routine](t)(s.CreateRoutine(ctx, "ann", NewRoutine{Name: "n", Schedule: "@daily", Timezone: "UTC", To: "bob", Prompt: "p"}))
+	must[[]*Message](t)(s.Send(ctx, "ann", NewMessage{To: "bob", Subject: "s", Body: "b"}))
+	for _, q := range []string{"UPDATE routines SET recipient = 'user'", "UPDATE messages SET recipient = 'user'"} {
+		if _, err := s.db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	migration, err := migrations.ReadFile("migrations/008_agent_messages.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(string(migration)); err != nil {
+		t.Fatal(err)
+	}
+	if m := must[[]*Message](t)(s.Messages(ctx, "", 1))[0]; m.AckedAt.IsZero() || time.Since(m.AckedAt).Abs() > time.Minute {
+		t.Errorf("the message is still open: %+v", m)
+	}
+	if !must[[]*Routine](t)(s.Routines(ctx))[0].Paused {
+		t.Error("the reminder is not paused")
+	}
+	_, err = s.RunRoutine(ctx, r.ID)
+	wantErr(t, err, "one agent")
+	bob := "bob"
+	resumed := false
+	if r = must[*Routine](t)(s.EditRoutine(ctx, r.ID, RoutineEdit{To: &bob, Paused: &resumed})); r.Paused {
+		t.Error("an agent cannot take the reminder over")
 	}
 }
 
@@ -124,7 +207,7 @@ func TestAgendaAnnouncesWhatHappens(t *testing.T) {
 		"x":         `Wave 1 "One" is open; Story 2 was cancelled; Wave 2 "Two" is open`,
 		"bystander": `Wave 1 "One" is open`,
 		"planner":   "Story 1 is blocked; Plan 1 is done",
-		User:        "Story 1 is blocked; Plan 1 is done",
+		User:        "",
 	} {
 		if got := subjects(must[[]*Message](t)(s.Inbox(ctx, name, 0))); got != want {
 			t.Errorf("%s got  %q\nwant %q", name, got, want)
@@ -147,7 +230,7 @@ func TestAgentsShowTheirWork(t *testing.T) {
 	ctx := t.Context()
 	seen(t, s, "w")
 	must[*Brief](t)(s.ClaimNext(ctx, "w", 0))
-	must[[]*Message](t)(s.Send(ctx, User, NewMessage{To: "w", Subject: "s", Body: "b"}))
+	must[[]*Message](t)(s.Send(ctx, "ann", NewMessage{To: "w", Subject: "s", Body: "b"}))
 	a := must[[]*Agent](t)(s.Agents(ctx))
 	if len(a) != 1 || a[0].Waiting != 1 || a[0].Stories[0] != "1 a (in_progress)" {
 		t.Errorf("unexpected agents %+v", a[0])

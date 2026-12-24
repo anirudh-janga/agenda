@@ -91,6 +91,9 @@ type Story struct {
 	Acceptance    []*Check  `json:"acceptance_criteria"`
 	PostSuccess   []*Check  `json:"post_success_checks"`
 	Tasks         []*Task   `json:"tasks"`
+	// AgentGone is set when the window that agenda opened for the assignee was
+	// closed before the story was finished, and the agent has not called since.
+	AgentGone bool `json:"agent_gone,omitempty"`
 }
 
 // Check is an acceptance criterion or a post-success check.
@@ -167,6 +170,43 @@ func (p *Plan) State(w *Wave) string {
 		return WaveValidating
 	}
 	return WaveOpen
+}
+
+// NeedsPerson reports whether the story cannot go on without the person.
+func (s *Story) NeedsPerson() bool { return s.Status == StoryBlocked || s.AgentGone }
+
+// NeedsPerson counts what waits for the person: a draft to review or activate,
+// blocked stories, stories whose agent is gone, and human checks to carry out.
+func (p *Plan) NeedsPerson() int {
+	if p.Status == PlanDraft {
+		return 1
+	}
+	n := 0
+	for _, w := range p.Waves {
+		n += p.NeedsPersonIn(w)
+	}
+	return n
+}
+
+// NeedsPersonIn counts what waits for the person in one wave of this plan.
+func (p *Plan) NeedsPersonIn(w *Wave) int {
+	if p.Status != PlanActive {
+		return 0
+	}
+	n := 0
+	for _, s := range w.Stories {
+		if s.NeedsPerson() {
+			n++
+		}
+	}
+	if p.State(w) == WaveValidating {
+		for _, c := range w.HumanChecks {
+			if c.Status == CheckPending { // a failed one waits for the agents
+				n++
+			}
+		}
+	}
+	return n
 }
 
 // NewPlan describes a plan to create. The agent that writes a plan is usually
@@ -308,8 +348,7 @@ func (s *Store) CreatePlan(ctx context.Context, actor string, n NewPlan) (*Plan,
 		if status == PlanActive {
 			return id, s.announceWave(tx, id, true)
 		}
-		return id, s.notify(tx, id, 0, fmt.Sprintf("Plan %d is ready for review", id),
-			fmt.Sprintf("%s wrote %q as a draft. Nothing can be claimed until it is activated.", actor, n.Title), User)
+		return id, nil
 	})
 }
 
@@ -418,16 +457,16 @@ func (s *Store) SetPlanStatus(ctx context.Context, actor string, planID int64, s
 	})
 }
 
-// announceWave asks the person to check the current wave if that is all it is
-// waiting for. Otherwise it tells agents that a plan's current wave has stories to claim:
-// everyone when the plan starts, and after that only those who worked on it.
+// announceWave tells agents that a plan's current wave has stories to claim:
+// everyone when the plan starts, and after that only those who worked on it. If
+// the wave only waits for the person, it records that instead.
 func (s *Store) announceWave(tx *sql.Tx, planID int64, everyone bool) error {
 	p, err := loadPlan(tx, planID)
 	if err != nil {
 		return err
 	}
 	if w := p.CurrentWave(); p.State(w) == WaveValidating {
-		return s.askPerson(tx, p, w)
+		return s.readyForPerson(tx, p, w)
 	}
 	agents, err := s.recentAgents(tx)
 	if err != nil {
@@ -641,13 +680,16 @@ func loadPlans(tx *sql.Tx, where string, arg any) ([]*Plan, error) {
 		var waveID int64
 		s := &Story{Acceptance: []*Check{}, PostSuccess: []*Check{}, Tasks: []*Task{}}
 		if err := r.Scan(&s.ID, &waveID, &s.Position, &s.Title, &s.Goal, &s.Details, &s.Status, &s.Assignee,
-			&s.BlockedReason, &s.Summary, millis{&s.StartedAt}, millis{&s.CompletedAt}); err != nil {
+			&s.BlockedReason, &s.Summary, millis{&s.StartedAt}, millis{&s.CompletedAt}, &s.AgentGone); err != nil {
 			return err
 		}
 		storyByID[s.ID] = s
 		waveByID[waveID].Stories = append(waveByID[waveID].Stories, s)
 		return nil
-	}, `SELECT id, wave_id, position, title, goal, details, status, assignee, blocked_reason, summary, started_at, completed_at
+	}, `SELECT id, wave_id, position, title, goal, details, status, assignee, blocked_reason, summary, started_at, completed_at,
+			status IN ('in_progress', 'verifying') AND COALESCE(
+				(SELECT closed_at FROM windows WHERE story_id = stories.id AND agent = assignee ORDER BY windows.id DESC LIMIT 1)
+				>= COALESCE((SELECT last_seen FROM agents WHERE name = assignee), 0), FALSE)
 		FROM stories WHERE wave_id IN `+inWaves+` ORDER BY wave_id, position`, arg)
 	if err != nil {
 		return nil, err
