@@ -77,6 +77,18 @@ type Request struct {
 	// Fallback is the folder for a plan that has none yet.
 	Fallback string
 	Extra    string // anything the person wants to add to the instructions
+	// OwnSession puts the windows in the plan's own tmux session even when
+	// agenda runs in tmux. Outside tmux they always go there.
+	OwnSession bool
+}
+
+// Session names the tmux session that gets the windows of a plan. It is empty
+// for the session that agenda runs in.
+func (r Request) Session(planID int64) string {
+	if InTmux() && !r.OwnSession {
+		return ""
+	}
+	return SessionName(planID)
 }
 
 // Start opens a window with a new agent for each target. It stops at the first
@@ -144,7 +156,7 @@ func (l *Launcher) start(ctx context.Context, r Request, target Target, name str
 	// could be open without agenda knowing.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 	defer cancel()
-	if err := l.tmux.open(ctx, SessionName(plan.ID), w, folder, args); err != nil {
+	if err := l.tmux.open(ctx, r.Session(plan.ID), w, folder, args); err != nil {
 		return nil, errors.Join(err, l.store.WindowFailed(ctx, w, err))
 	}
 	err = l.store.WindowOpened(ctx, w)
