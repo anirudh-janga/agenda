@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -11,13 +12,34 @@ import (
 // Only what is under way moves: work that an agent is doing, and what the user
 // is waiting for. Everything else keeps still, so that motion means something.
 
-// frameTime is how long each frame of an animation shows.
-const frameTime = 120 * time.Millisecond
+const (
+	// frameTime is how long each frame shows. At 120ms, the 10 frames of the
+	// spinner take 1.2s to go around.
+	frameTime = 120 * time.Millisecond
+	// pulseHold is how many frames each half of a pulse lasts: 5 make 0.6s, so
+	// a pulse is as long as a turn of the spinner but calmer.
+	pulseHold = 5
+)
 
-var (
-	spinnerFrames = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
-	// pulseFrames change slowly, for agents that are testing their result.
-	pulseFrames = []string{"◎", "◎", "◎", "◎", "◎", "◉", "◉", "◉", "◉", "◉"}
+// spinnerFrames are Braille patterns (U+2800 to U+28FF), named by the numbers
+// of their raised dots. In turn, they seem to run around the cell.
+var spinnerFrames = []string{
+	"⠋", // U+280B dots 1, 2, 4
+	"⠙", // U+2819 dots 1, 4, 5
+	"⠹", // U+2839 dots 1, 4, 5, 6
+	"⠸", // U+2838 dots 4, 5, 6
+	"⠼", // U+283C dots 3, 4, 5, 6
+	"⠴", // U+2834 dots 3, 5, 6
+	"⠦", // U+2826 dots 2, 3, 6
+	"⠧", // U+2827 dots 1, 2, 3, 6
+	"⠇", // U+2807 dots 1, 2, 3
+	"⠏", // U+280F dots 1, 2, 3, 4
+}
+
+// pulseFrames alternate slowly, for agents that are testing their result.
+var pulseFrames = slices.Concat(
+	slices.Repeat([]string{bullseye}, pulseHold),
+	slices.Repeat([]string{fisheye}, pulseHold),
 )
 
 // frameMsg asks for the next frame.

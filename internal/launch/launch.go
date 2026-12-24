@@ -211,6 +211,8 @@ func resolve(folder string) (string, error) {
 	return folder, nil
 }
 
+// marks are what the UI shows for each status, for the names of tmux windows.
+// The UI explains each character in internal/tui/glyphs.go. These never move.
 var marks = map[string]string{
 	core.StoryTodo: "○", core.StoryInProgress: "◐", core.StoryBlocked: "✗",
 	core.StoryVerifying: "◎", core.StoryDone: "✓", core.StoryCancelled: "–",

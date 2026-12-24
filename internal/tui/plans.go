@@ -169,7 +169,7 @@ func revisionRows(a *app, plan *core.Plan) []row {
 		final = fmt.Sprintf("revision %d is final", r.Number)
 	}
 	group := makeKey(revisionsKey, plan.ID)
-	rows := []row{{key: group, depth: 1, branch: true, mark: cyan.Render("◇"), title: "Revisions",
+	rows := []row{{key: group, depth: 1, branch: true, mark: cyan.Render(hollowDiamond), title: "Revisions",
 		facts: dots(count(len(plan.Revisions), "revision"), final)}}
 	if !a.isOpen(group) {
 		return rows
@@ -183,22 +183,22 @@ func revisionRows(a *app, plan *core.Plan) []row {
 		if n == nil || !a.isOpen(key) {
 			continue
 		}
-		rows = append(rows, row{key: key + "/critique", depth: 3, mark: cyan.Render("◇"),
+		rows = append(rows, row{key: key + "/critique", depth: 3, mark: cyan.Render(hollowDiamond),
 			title: "Critique and changes", facts: dots(oneLine(r.Summary))})
 		for i, w := range n.Waves {
 			key := fmt.Sprintf("%s/%d", key, i)
-			rows = append(rows, row{key: key, depth: 3, branch: true, mark: dim.Render("○"),
+			rows = append(rows, row{key: key, depth: 3, branch: true, mark: dim.Render(circle),
 				title: fmt.Sprintf("%d. %s", i+1, oneLine(w.Title)), facts: dots(count(len(w.Stories), "story"))})
 			if !a.isOpen(key) {
 				continue
 			}
 			for j, st := range w.Stories {
-				rows = append(rows, row{key: fmt.Sprintf("%s/%d", key, j), depth: 4, mark: dim.Render("○"),
+				rows = append(rows, row{key: fmt.Sprintf("%s/%d", key, j), depth: 4, mark: dim.Render(circle),
 					title: oneLine(st.Title), facts: dots(revisedTasks(&st), oneLine(st.Goal))})
 			}
 			for j, c := range w.HumanChecks {
 				key := fmt.Sprintf("%s/human/%d", key, j)
-				rows = append(rows, row{key: key, depth: 4, branch: true, mark: dim.Render("○"),
+				rows = append(rows, row{key: key, depth: 4, branch: true, mark: dim.Render(circle),
 					title: oneLine(c.Title), facts: dots("human check")})
 				rows = append(rows, a.stepRows(key, 5, &c)...)
 			}
@@ -264,14 +264,14 @@ func (a *app) stepRows(key string, depth int, c *core.NewHumanCheck) []row {
 	var rows []row
 	for _, part := range checkParts(c) {
 		key := key + "/" + part.key
-		rows = append(rows, row{key: key, depth: depth, branch: true, mark: cyan.Render("▪"),
+		rows = append(rows, row{key: key, depth: depth, branch: true, mark: cyan.Render(square),
 			title: part.title, facts: dots(count(len(part.steps), "step"))})
 		if !a.isOpen(key) {
 			continue
 		}
 		for i, s := range part.steps {
 			rows = append(rows, row{key: fmt.Sprintf("%s/%d", key, i), depth: depth + 1,
-				mark: dim.Render("·"), title: fmt.Sprintf("%d. %s", i+1, oneLine(s))})
+				mark: dim.Render(middleDot), title: fmt.Sprintf("%d. %s", i+1, oneLine(s))})
 		}
 	}
 	return rows
@@ -362,7 +362,7 @@ func revisionMark(r *core.Revision) string {
 	if r.Final {
 		return glyph(core.StoryDone)
 	}
-	return cyan.Render("◇")
+	return cyan.Render(hollowDiamond)
 }
 
 func revisionKind(r *core.Revision) string {
@@ -711,7 +711,7 @@ func revisedWave(r *core.Revision, w *core.NewWave, d *doc) {
 	d.section("Goal", w.Goal)
 	d.heading("Stories")
 	for _, st := range w.Stories {
-		d.entry("○", st.Title, revisedTasks(&st))
+		d.entry(circle, st.Title, revisedTasks(&st))
 		d.item("  ", dim, st.Goal)
 	}
 	for _, c := range w.HumanChecks {
@@ -754,7 +754,7 @@ func revisedStory(r *core.Revision, st *core.NewStory, d *doc) {
 	list := func(title string, items []string) {
 		d.heading(title)
 		for _, s := range items {
-			d.entry("○", s)
+			d.entry(circle, s)
 		}
 	}
 	list("Acceptance criteria", st.Acceptance)
@@ -762,7 +762,7 @@ func revisedStory(r *core.Revision, st *core.NewStory, d *doc) {
 	if len(st.Tasks) > 0 {
 		d.heading("Tasks")
 		for _, t := range st.Tasks {
-			d.entry("○", t.Title)
+			d.entry(circle, t.Title)
 			if t.Details != "" {
 				d.item("  ", dim, t.Details)
 			}
@@ -819,7 +819,7 @@ func (p *plans) storyDetail(a *app, st *core.Story, d *doc) {
 			if c.Completed {
 				result = "handed in the result"
 			}
-			d.entry(cyan.Render("▪"), c.String(), result, "last active "+ago(c.To, a.now))
+			d.entry(cyan.Render(square), c.String(), result, "last active "+ago(c.To, a.now))
 		}
 	}
 	listLinks(core.Repository{}, st.Links, d)
@@ -869,9 +869,9 @@ func (p *plans) activity(a *app, key string, d *doc) {
 	}
 	d.heading("Activity")
 	for _, e := range a.data.activity {
-		mark := dim.Render("·")
+		mark := dim.Render(middleDot)
 		if e.Kind == "note" {
-			mark = cyan.Render("◇")
+			mark = cyan.Render(hollowDiamond)
 		}
 		d.entry(mark, e.Text, oneLine(e.By())+dot+ago(e.At, a.now))
 	}

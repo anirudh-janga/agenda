@@ -16,7 +16,7 @@ func planLinkRows(a *app, plan *core.Plan) []row {
 		return nil
 	}
 	key := makeKey(linksKey, plan.ID)
-	rows := []row{{key: key, depth: 1, branch: len(plan.Links) > 0, mark: cyan.Render("▪"), title: "Repository and links",
+	rows := []row{{key: key, depth: 1, branch: len(plan.Links) > 0, mark: cyan.Render(square), title: "Repository and links",
 		facts: dots(oneLine(plan.Repository.URL), oneLine(plan.Repository.Branch), linked(plan.Links))}}
 	if a.isOpen(key) {
 		for _, l := range plan.Links {
@@ -31,7 +31,7 @@ func linkRow(l *core.Link, depth int) row {
 	if l.URL == l.Title {
 		address = ""
 	}
-	return row{key: makeKey(linkKey, l.ID), depth: depth, mark: cyan.Render("▪"),
+	return row{key: makeKey(linkKey, l.ID), depth: depth, mark: cyan.Render(square),
 		title: oneLine(l.Title), facts: dots(linkKind(l), address)}
 }
 
@@ -95,7 +95,7 @@ func listLinks(r core.Repository, links []*core.Link, d *doc) {
 	}
 	d.heading("Links")
 	for _, l := range links {
-		d.entry(cyan.Render("▪"), l.Title, linkKind(l), "added by "+l.AddedBy)
+		d.entry(cyan.Render(square), l.Title, linkKind(l), "added by "+l.AddedBy)
 		if l.URL != l.Title {
 			d.item("  ", plain, l.URL)
 		}

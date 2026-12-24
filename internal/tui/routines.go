@@ -24,9 +24,9 @@ func (routines) empty(*app) string {
 func (routines) rows(a *app) []row {
 	var rows []row
 	for _, r := range a.data.routines {
-		mark, next := blue.Render("●"), blue.Render("next "+until(r.NextRun, a.now))
+		mark, next := blue.Render(disc), blue.Render("next "+until(r.NextRun, a.now))
 		if r.Paused {
-			mark, next = yellow.Render("‖"), yellow.Render("paused")
+			mark, next = yellow.Render(doubleBar), yellow.Render("paused")
 		}
 		rows = append(rows, row{key: makeKey(routineKey, r.ID),
 			mark: mark, title: oneLine(r.Name),

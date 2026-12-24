@@ -24,11 +24,11 @@ func (messages) empty(*app) string {
 func delivery(m *core.Message) (state, mark string) {
 	switch {
 	case !m.AckedAt.IsZero():
-		return "acked", green.Render("✓")
+		return "acked", green.Render(tick)
 	case !m.ReadAt.IsZero():
-		return "read, not acked", yellow.Render("◐")
+		return "read, not acked", yellow.Render(halfCircle)
 	}
-	return "sent, not read", plain.Render("○")
+	return "sent, not read", plain.Render(circle)
 }
 
 func (messages) rows(a *app) []row {
@@ -105,12 +105,12 @@ func (agents) rows(a *app) []row {
 
 func agentState(a *app, ag *core.Agent) (mark, status string) {
 	if !ag.LimitedUntil.IsZero() {
-		return yellow.Render("◐"), limitedFact(a, ag.LimitedUntil)
+		return yellow.Render(halfCircle), limitedFact(a, ag.LimitedUntil)
 	}
 	if a.now.Sub(ag.LastSeen) < activeFor {
-		return green.Render("●"), green.Render("active")
+		return green.Render(disc), green.Render("active")
 	}
-	return dim.Render("○"), dim.Render("quiet")
+	return dim.Render(circle), dim.Render("quiet")
 }
 
 func (agents) detail(a *app, key string, d *doc) {

@@ -525,9 +525,9 @@ func (a *app) header() string {
 	}
 	right := red.Render("○ server off")
 	if a.data.server {
-		right = green.Render("●") + dim.Render(" "+a.Addr)
+		right = green.Render(disc) + dim.Render(" "+a.Addr)
 		if ansi.StringWidth(left)+ansi.StringWidth(right)+2 > a.width {
-			right = green.Render("●") // the tabs matter more than the address
+			right = green.Render(disc) // the tabs matter more than the address
 		}
 	}
 	return spread(left, right+" ", a.width)
