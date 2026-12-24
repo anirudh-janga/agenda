@@ -107,7 +107,7 @@ func linkDetail(a *app, st *core.Story, l *core.Link, d *doc) {
 	d.facts(linkKind(l), "added by "+oneLine(l.AddedBy), ago(l.AddedAt, a.now))
 	d.section("Address", l.URL)
 	if st != nil {
-		d.section("Part of", st.Title)
+		d.section("Part of", storyName(st))
 	}
 }
 
@@ -119,7 +119,7 @@ func (a *app) linkForm(selected string) tea.Cmd {
 	}
 	n, to := core.NewLink{PlanID: plan.ID}, plan.Title
 	if st != nil {
-		n, to = core.NewLink{StoryID: st.ID}, st.Title
+		n, to = core.NewLink{StoryID: st.ID}, storyName(st)
 	}
 	var cmd tea.Cmd
 	a.form, cmd = newForm("Link for "+oneLine(to), "The address of a pull request, commit, issue or document. The title may stay empty.",

@@ -91,6 +91,7 @@ type waveOutline struct {
 
 type storyOutline struct {
 	ID       int64               `json:"id"`
+	Code     string              `json:"code"`
 	Title    string              `json:"title"`
 	Goal     string              `json:"goal"`
 	Status   string              `json:"status"`
@@ -118,7 +119,7 @@ func outlinePlan(p *core.Plan) outline {
 	for _, w := range p.Waves {
 		wo := waveOutline{ID: w.ID, Title: w.Title, Goal: w.Goal, State: p.State(w), Stories: []storyOutline{}, HumanChecks: w.HumanChecks}
 		for _, st := range w.Stories {
-			wo.Stories = append(wo.Stories, storyOutline{st.ID, st.Title, st.Goal, st.Status, st.Assignee, st.Summary, st.Contributors, st.Links})
+			wo.Stories = append(wo.Stories, storyOutline{st.ID, st.Code, st.Title, st.Goal, st.Status, st.Assignee, st.Summary, st.Contributors, st.Links})
 		}
 		o.Waves = append(o.Waves, wo)
 	}

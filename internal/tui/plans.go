@@ -140,7 +140,7 @@ func (p *plans) rows(a *app) []row {
 			for _, st := range w.Stories {
 				key := makeKey(storyKey, st.ID)
 				rows = append(rows, row{key: key, depth: 2, branch: len(st.Tasks)+len(st.Links) > 0,
-					mark: a.storyMark(st), title: style.Render(oneLine(st.Title)),
+					mark: a.storyMark(st), title: dim.Render(st.Code) + " " + style.Render(oneLine(st.Title)),
 					facts: dots(state(st.Status), oneLine(holder(st)), a.windowFact(st), agentGone(st), tasksDone(st), linked(st.Links), oneLine(st.BlockedReason))})
 				if !a.isOpen(key) {
 					continue
@@ -424,6 +424,9 @@ func progress(closed, total int) string {
 	return fmt.Sprintf("%d of %s", closed, count(total, "story"))
 }
 
+// storyName is what people call a story: its code and its title.
+func storyName(st *core.Story) string { return st.Code + " " + oneLine(st.Title) }
+
 // tasksDone counts the tasks that need no more work.
 func tasksDone(st *core.Story) string {
 	if len(st.Tasks) == 0 {
@@ -458,7 +461,7 @@ func (p *plans) key(a *app, key, selected string) tea.Cmd {
 			return a.say("Select a blocked story to unblock it.")
 		}
 		var cmd tea.Cmd
-		a.form, cmd = newForm("Unblock "+oneLine(st.Title), "Say what changed. Any agent can then claim the story.",
+		a.form, cmd = newForm("Unblock "+storyName(st), "Say what changed. Any agent can then claim the story.",
 			func(_ []string, reason string) tea.Cmd {
 				return a.do("Unblocked", func() error {
 					// The reason has to reach whoever claims the story next.
@@ -796,7 +799,7 @@ func (p *plans) waveDetail(a *app, plan *core.Plan, w *core.Wave, d *doc) {
 	d.section("Goal", w.Goal)
 	d.heading("Stories")
 	for _, st := range w.Stories {
-		d.entry(a.storyMark(st), st.Title, word(st.Status), st.Assignee, tasksDone(st))
+		d.entry(a.storyMark(st), storyName(st), word(st.Status), st.Assignee, tasksDone(st))
 		d.item("  ", dim, st.Goal)
 	}
 	if len(w.HumanChecks) > 0 {
@@ -809,7 +812,7 @@ func (p *plans) waveDetail(a *app, plan *core.Plan, w *core.Wave, d *doc) {
 
 func (p *plans) storyDetail(a *app, st *core.Story, d *doc) {
 	d.text(bold, st.Title)
-	d.facts(a.storyMark(st)+" "+state(st.Status), fmt.Sprintf("story %d", st.ID), oneLine(st.Assignee), a.windowFact(st), agentGone(st), tasksDone(st))
+	d.facts(a.storyMark(st)+" "+state(st.Status), st.Code, fmt.Sprintf("story %d", st.ID), oneLine(st.Assignee), a.windowFact(st), agentGone(st), tasksDone(st))
 	if st.BlockedReason != "" {
 		d.heading("Blocked")
 		d.text(red, st.BlockedReason)
@@ -858,7 +861,7 @@ func (p *plans) taskDetail(a *app, st *core.Story, t *core.Task, d *doc) {
 	d.facts(a.taskMark(st, t)+" "+state(t.Status), fmt.Sprintf("task %d", t.ID))
 	d.section("Details", t.Details)
 	d.section("Note", t.Note)
-	d.section("Part of", st.Title)
+	d.section("Part of", storyName(st))
 	if t.UpdatedBy != "" {
 		by := t.UpdatedBy
 		for _, c := range st.Contributors {

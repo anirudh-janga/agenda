@@ -79,7 +79,9 @@ type Wave struct {
 
 // Story is the unit of work an agent claims.
 type Story struct {
-	ID            int64     `json:"id"`
+	ID int64 `json:"id"`
+	// Code is three letters that no other story of the plan has.
+	Code          string    `json:"code"`
 	Position      int       `json:"position"`
 	Title         string    `json:"title"`
 	Goal          string    `json:"goal"`
@@ -562,9 +564,13 @@ func insertWaves(tx *sql.Tx, planID int64, waves []NewWave) error {
 }
 
 func insertStory(tx *sql.Tx, waveID int64, n NewStory) (int64, error) {
-	id, err := insert(tx, `INSERT INTO stories (wave_id, position, title, goal, details)
-		VALUES (?1, (SELECT COALESCE(MAX(position), 0) + 1 FROM stories WHERE wave_id = ?1), ?2, ?3, ?4)`,
-		waveID, n.Title, n.Goal, n.Details)
+	code, err := newCode(tx, waveID)
+	if err != nil {
+		return 0, err
+	}
+	id, err := insert(tx, `INSERT INTO stories (wave_id, position, title, goal, details, code)
+		VALUES (?1, (SELECT COALESCE(MAX(position), 0) + 1 FROM stories WHERE wave_id = ?1), ?2, ?3, ?4, ?5)`,
+		waveID, n.Title, n.Goal, n.Details, code)
 	if err != nil {
 		return 0, err
 	}
@@ -698,14 +704,14 @@ func loadPlans(tx *sql.Tx, where string, arg any) ([]*Plan, error) {
 	err = query(tx, func(r *sql.Rows) error {
 		var waveID int64
 		s := &Story{Acceptance: []*Check{}, PostSuccess: []*Check{}, Tasks: []*Task{}}
-		if err := r.Scan(&s.ID, &waveID, &s.Position, &s.Title, &s.Goal, &s.Details, &s.Status, &s.Assignee,
+		if err := r.Scan(&s.ID, &s.Code, &waveID, &s.Position, &s.Title, &s.Goal, &s.Details, &s.Status, &s.Assignee,
 			&s.BlockedReason, &s.Summary, millis{&s.StartedAt}, millis{&s.CompletedAt}, &s.AgentGone); err != nil {
 			return err
 		}
 		storyByID[s.ID] = s
 		waveByID[waveID].Stories = append(waveByID[waveID].Stories, s)
 		return nil
-	}, `SELECT id, wave_id, position, title, goal, details, status, assignee, blocked_reason, summary, started_at, completed_at,
+	}, `SELECT id, code, wave_id, position, title, goal, details, status, assignee, blocked_reason, summary, started_at, completed_at,
 			status IN ('in_progress', 'verifying') AND COALESCE(
 				(SELECT closed_at FROM windows WHERE story_id = stories.id AND agent = assignee ORDER BY windows.id DESC LIMIT 1)
 				>= COALESCE((SELECT last_seen FROM agents WHERE name = assignee), 0), FALSE)

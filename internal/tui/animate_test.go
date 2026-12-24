@@ -16,14 +16,15 @@ func TestOnlyWorkUnderWayMoves(t *testing.T) {
 	}
 
 	st := plan.Waves[0].Stories[0]
+	one, two := storyName(st), storyName(plan.Waves[0].Stories[1])
 	w, _, err := h.Store.ReserveWindow(t.Context(), core.User, st.ID, "claude", 9)
 	if err != nil {
 		t.Fatal(err)
 	}
 	h.refresh()
-	h.see("⠋ one", "○ two")
+	h.see("⠋ "+one, "○ "+two)
 	h.Update(frameMsg{})
-	h.see("⠙ one", "○ two")
+	h.see("⠙ "+one, "○ "+two)
 	h.wellFormed()
 	if !h.animating {
 		t.Error("the animation stopped while an agent works")
@@ -36,7 +37,7 @@ func TestOnlyWorkUnderWayMoves(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.refresh()
-	h.see("● one", "agent gone")
+	h.see("● "+one, "agent gone")
 	h.Update(frameMsg{})
 	if h.animating {
 		t.Error("still animating after the agent has gone")
@@ -46,7 +47,7 @@ func TestOnlyWorkUnderWayMoves(t *testing.T) {
 func TestClosedRowsMoveForWhatIsInThem(t *testing.T) {
 	h := start(t, 120, 30)
 	h.Animate = true
-	h.create(newPlan("Alpha", "one"))
+	one := storyName(h.create(newPlan("Alpha", "one")).Waves[0].Stories[0])
 	if _, err := h.Store.ClaimNext(t.Context(), "bob", 0); err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +56,7 @@ func TestClosedRowsMoveForWhatIsInThem(t *testing.T) {
 	h.press("left") // close the plan
 	h.see("▸ ⠋ Alpha")
 	h.press("E")
-	h.see("▾ ● Alpha", "▾ ● 1. Wave", "⠋ one")
+	h.see("▾ ● Alpha", "▾ ● 1. Wave", "⠋ "+one)
 }
 
 func TestVerifyingMoves(t *testing.T) {
@@ -70,13 +71,13 @@ func TestVerifyingMoves(t *testing.T) {
 
 func TestAnimationsCanBeOff(t *testing.T) {
 	h := start(t, 100, 30)
-	h.create(newPlan("Alpha", "one"))
+	one := storyName(h.create(newPlan("Alpha", "one")).Waves[0].Stories[0])
 	if _, err := h.Store.ClaimNext(t.Context(), "bob", 0); err != nil {
 		t.Fatal(err)
 	}
 	h.press("E")
 	h.refresh()
-	h.see("● one")
+	h.see("● " + one)
 	if h.animating {
 		t.Error("animating although it is off")
 	}
