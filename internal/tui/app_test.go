@@ -523,7 +523,22 @@ func TestAdoptingARevision(t *testing.T) {
 	h.wellFormed()
 	h.press("d", "s")
 	h.see("Agents work on the final plan")
-	h.press("a")
+
+	// The breakdown: critique, waves, stories, and the whole story.
+	h.press("enter")
+	h.see("Critique and changes", "1. Wave of Better")
+	h.hide("third")
+	h.press("j", "enter")
+	h.see("Revision 2 of Alpha", "Too thin")
+	h.press("d", "j", "enter")
+	h.see("second", "third")
+	h.wellFormed()
+	h.press("d")
+	h.see("wave in revision 2")
+	h.press("d", "j", "j", "enter")
+	h.see("story in revision 2", "details of third", "Acceptance criteria", "criterion", "real test", "task of third")
+	h.wellFormed()
+	h.press("d", "a")
 	h.see("Make revision 2 of Alpha final")
 	h.wellFormed()
 	h.press("ctrl+s")
@@ -531,6 +546,13 @@ func TestAdoptingARevision(t *testing.T) {
 	h.hide("under review")
 	h.press("a")
 	h.see("final already")
+
+	// Revisions stay readable once the work has started.
+	if _, err := h.Store.SetPlanStatus(t.Context(), core.User, plan.ID, core.PlanActive); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
+	h.see("Revision 1", "Critique and changes", "third")
 }
 
 func TestChoosingTheTmuxSession(t *testing.T) {

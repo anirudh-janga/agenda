@@ -147,8 +147,9 @@ type data struct {
 	agents   []*core.Agent
 	windows  []*core.Window
 	activity []*core.Activity
-	// revision is the selected one, with its plan.
-	revision *core.Revision
+	// contents holds the plans of the revisions that are open or selected, by
+	// their ID. They never change, so the next load reuses them.
+	contents map[int64]*core.NewPlan
 	// about is the row that activity belongs to.
 	about  string
 	logs   []logfile.Entry // newest first
@@ -209,6 +210,17 @@ func (a *app) tick() tea.Cmd {
 func (a *app) load() tea.Cmd {
 	ctx, store, addr, logPath, problem := a.ctx, a.Store, a.Addr, a.LogPath, a.Problem
 	about := a.lists[0].selected()
+	known, wanted := a.data.contents, map[int64]bool{}
+	if kind, id := parseKey(about); kind == revisionKey {
+		wanted[id] = true
+	}
+	for _, plan := range a.data.plans {
+		for _, r := range plan.Revisions {
+			if a.isOpen(makeKey(revisionKey, r.ID)) {
+				wanted[r.ID] = true
+			}
+		}
+	}
 	return func() tea.Msg {
 		m := loadedMsg{at: time.Now()}
 		m.server = serverUp(ctx, addr)
@@ -242,10 +254,24 @@ func (a *app) load() tea.Cmd {
 			m.activity, m.err = store.PlanActivity(ctx, id, 30)
 		case storyKey:
 			m.activity, m.err = store.StoryActivity(ctx, id, 50)
-		case revisionKey:
-			if plan, r := findRevision(m.plans, id); plan != nil {
-				m.revision, m.err = store.Revision(ctx, plan.ID, r.Number)
+		}
+		if m.err != nil {
+			return m
+		}
+		m.contents = map[int64]*core.NewPlan{}
+		for id := range wanted {
+			if n := known[id]; n != nil {
+				m.contents[id] = n
+				continue
 			}
+			plan, r := findRevision(m.plans, id)
+			if plan == nil || !r.Changes {
+				continue
+			}
+			if r, m.err = store.Revision(ctx, plan.ID, r.Number); m.err != nil {
+				return m
+			}
+			m.contents[id] = r.Plan
 		}
 		return m
 	}
@@ -619,7 +645,7 @@ const helpText = `
  Moving
    ↑ ↓  or  j k      move the selection
    → ←  or  l h      open and close
-   enter             open or close
+   enter             open or close; show details if there is no more
    E  C              open or close everything
    g  G              first and last
    PgUp PgDn         one page
