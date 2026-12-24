@@ -351,8 +351,6 @@ func TestPlanActionsAndUnblock(t *testing.T) {
 	if err != nil || len(b.Notes) == 0 || b.Notes[0].Text != "Blue" {
 		t.Fatalf("the answer did not reach the next worker: %+v, %v", b, err)
 	}
-	h.press("4")
-	h.see("No agent has connected")
 }
 
 func TestRoutineActions(t *testing.T) {
@@ -705,7 +703,7 @@ func TestChoosingTheTmuxSession(t *testing.T) {
 
 func TestLogs(t *testing.T) {
 	h := start(t, 100, 30)
-	h.press("5")
+	h.press("4")
 	h.see("Nothing logged yet", h.LogPath[:20])
 	f, err := logfile.Open(h.LogPath)
 	if err != nil {
@@ -752,7 +750,7 @@ func TestTabsFitNextToTheAddress(t *testing.T) {
 	h := start(t, 80, 24)
 	h.Addr = "127.0.0.1:7777"
 	h.data.server = true
-	h.see("5 Logs", "● 127.0.0.1:7777")
+	h.see("4 Logs", "● 127.0.0.1:7777")
 	for range 12 { // a longer count needs the room
 		n := newPlan("Alpha", "one")
 		n.Activate = false
@@ -760,6 +758,31 @@ func TestTabsFitNextToTheAddress(t *testing.T) {
 	}
 	h.refresh()
 	h.data.server = true
-	h.see("Plans (12)", "5 Logs")
+	h.see("Plans (12)", "4 Logs")
 	h.wellFormed()
+}
+
+func TestHeaderCountsActiveAgents(t *testing.T) {
+	h := start(t, 100, 24)
+	h.Addr = "127.0.0.1:7777"
+	h.data.server = true
+	h.hide("active")
+	for _, name := range []string{"ann", "bob"} {
+		if err := h.Store.Seen(t.Context(), name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h.refresh()
+	h.hide("active") // the server is off, so nobody can call
+	h.data.server = true
+	h.see("2 agents active ● 127.0.0.1:7777")
+	h.Update(tea.WindowSizeMsg{Width: 70, Height: 24})
+	h.see("4 Logs", "2 agents active ●")
+	h.hide("127.0.0.1:7777")
+	h.wellFormed()
+
+	h.data.agents[0].LimitedUntil = h.now.Add(time.Hour)
+	h.see("1 agent active")
+	h.now = h.now.Add(activeFor + time.Second)
+	h.hide("active")
 }
