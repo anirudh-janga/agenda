@@ -112,5 +112,5 @@ func TestStartWithoutAStoryOpensTheSession(t *testing.T) {
 		t.Errorf("existing session: %v, %q", err, out)
 	}
 	// Flags without a story are a mistake, not a request for the session.
-	fails("say which story", "", "-with", "claude")
+	fails("say what to start", "", "-with", "claude")
 }
