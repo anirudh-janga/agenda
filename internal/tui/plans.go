@@ -60,7 +60,7 @@ func newPlans() *plans { return &plans{open: map[string]bool{}} }
 
 func (p *plans) name() string { return "Plans" }
 func (p *plans) hints() string {
-	return "s start  o window  a activate  p pause  u unblock  v check  f show: " + planFilters[p.filter].name
+	return "s start  o window  a activate  p pause  u unblock  f show: " + planFilters[p.filter].name
 }
 
 func (p *plans) empty(a *app) string {
