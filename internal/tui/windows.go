@@ -53,16 +53,16 @@ var kinds = map[byte]launch.Kind{planKey: launch.Plan, waveKey: launch.Wave, sto
 // startForm asks how to start agents on the selected row: on a story, on one
 // task, or on every story that is ready in a wave or plan.
 func (a *app) startForm(selected string) tea.Cmd {
+	kind, id := parseKey(selected)
+	if kind == revisionKey {
+		return a.say("Agents work on the final plan. Press a to make this revision final.")
+	}
 	plan, st := a.find(selected)
 	if plan == nil || a.Launch == nil {
 		return a.say("Select a plan, wave, story or task to start an agent on it.")
 	}
 	if st != nil && a.window(st.ID) != nil {
 		return a.say("This story already has a window. Press o to go to it, or close it to start another agent.")
-	}
-	kind, id := parseKey(selected)
-	if kind == revisionKey {
-		return a.say("Agents work on the final plan. Press a to make this revision final.")
 	}
 	targets, err := launch.Targets(a.data.plans, kinds[kind], id)
 	if err != nil {
