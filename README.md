@@ -40,13 +40,21 @@ From a clone, `make install` builds agenda and puts it in `~/.local/bin`. Use `m
 Then:
 
 ```sh
-agenda init     # writes ~/.config/agenda/config.toml
+agenda init     # writes ~/.config/agenda/config.toml and adds the MCP server in user scope
 agenda          # opens the UI, and runs the MCP server and the routines behind it
 ```
 
 Agents can connect for as long as the UI is open. To keep them going without it, run `agenda serve` instead, by hand or [at login](#run-at-login). The UI then uses that server. If several agendas are open, one of them serves, and another takes over within seconds when it closes.
 
+### In a tmux session
+
+`agenda start` attaches to agenda's tmux session, or creates it if there is none. Inside tmux, it switches to it. Creating it needs [smug](https://github.com/ivaaaan/smug), but no smug file: agenda writes a temporary one, for a session called `agenda` that runs agenda in the current folder. A session that already exists keeps the folder it was created in.
+
+With a story ID, `agenda start` starts an agent on that story instead.
+
 ## Connect an agent
+
+`agenda init` registers the MCP server in user scope for any installed agent CLI (`claude`, `codex`, `opencode`, `agy`).
 
 The plugin in [`plugin/`](plugin) registers the MCP server and adds a skill for each level of work. It follows the open [Agent Plugins](https://agent-plugins.org/specification) layout.
 

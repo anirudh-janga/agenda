@@ -34,7 +34,9 @@ func TestBinary(t *testing.T) {
 	}
 	cfg := filepath.Join(dir, "config.toml")
 	agenda := func(args ...string) (string, error) {
-		out, err := exec.Command(bin, append([]string{"-config", cfg}, args...)...).CombinedOutput()
+		cmd := exec.Command(bin, append([]string{"-config", cfg}, args...)...)
+		cmd.Env = append(os.Environ(), "PATH=")
+		out, err := cmd.CombinedOutput()
 		return string(out), err
 	}
 	if out, err := agenda("init"); err != nil || !strings.Contains(out, "Wrote") {
