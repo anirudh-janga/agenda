@@ -45,7 +45,7 @@ func TestRealTmux(t *testing.T) {
 	}
 	// The agent shows its argument and its folder, then repeats what it is told.
 	script := `printf '<%s>\n' "$1"; pwd; while read -r line; do echo "got $line"; done`
-	a := &core.Window{Agent: "claude-1", Label: "◐ one #(touch evil) 0/2"}
+	a := &core.Window{Agent: "claude-1", Label: "● one #(touch evil) 0/2"}
 	if err := tm.open(t.Context(), "plan-1", a, folder, []string{"sh", "-c", script, "sh", "$HOME; #{pid};"}); err != nil {
 		if strings.Contains(err.Error(), "Operation not permitted") {
 			t.Skip("tmux may not create a socket here: ", err)
@@ -80,7 +80,7 @@ func TestRealTmux(t *testing.T) {
 		}
 		return s
 	}
-	if got, want := names(), "plan-1 ◐ one (touch evil) 0/2 1\nplan-1 two 0\n"; got != want {
+	if got, want := names(), "plan-1 ● one (touch evil) 0/2 1\nplan-1 two 0\n"; got != want {
 		t.Errorf("got windows %q, want %q", got, want)
 	}
 	if err := tm.rename(t.Context(), b, "✓ two"); err != nil {

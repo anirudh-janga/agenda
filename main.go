@@ -150,7 +150,7 @@ func openTUI(ctx context.Context, configPath string) error {
 	defer stop()
 	background.Go(func() { server.run(serverCtx) })
 	return tui.Run(ctx, tui.Options{Store: store, Launch: launch.New(store, c.Launch), Refresh: time.Duration(c.TUI.Refresh),
-		Theme: c.TUI.Theme, Addr: c.Server.Addr, LogPath: logfile.Path(c.Database.Path), Problem: server.problem})
+		Theme: c.TUI.Theme, Animate: c.TUI.Animations, Addr: c.Server.Addr, LogPath: logfile.Path(c.Database.Path), Problem: server.problem})
 }
 
 // takeOver is how often the UI checks whether the server that it relies on has

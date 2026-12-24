@@ -24,9 +24,9 @@ func (routines) empty(*app) string {
 func (routines) rows(a *app) []row {
 	var rows []row
 	for _, r := range a.data.routines {
-		mark, next := blue.Render("●"), blue.Render("next "+until(r.NextRun, a.now))
+		mark, next := blue.Render(disc), blue.Render("next "+until(r.NextRun, a.now))
 		if r.Paused {
-			mark, next = yellow.Render("‖"), yellow.Render("paused")
+			mark, next = yellow.Render(circle), yellow.Render("paused")
 		}
 		rows = append(rows, row{key: makeKey(routineKey, r.ID),
 			mark: mark, title: oneLine(r.Name),
@@ -52,9 +52,9 @@ func (routines) detail(a *app, key string, d *doc) {
 	}
 	d.text(bold, r.Name)
 	if r.Paused {
-		d.facts(yellow.Render("‖ paused"))
+		d.facts(yellow.Render(circle + " paused"))
 	} else {
-		d.facts(blue.Render("● next "+until(r.NextRun, a.now)), r.NextRun.Format("Mon 2 Jan 15:04 MST"))
+		d.facts(blue.Render(disc+" next "+until(r.NextRun, a.now)), r.NextRun.Format("Mon 2 Jan 15:04 MST"))
 	}
 	d.heading("Schedule")
 	d.text(plain, r.Schedule+dot+r.Timezone)

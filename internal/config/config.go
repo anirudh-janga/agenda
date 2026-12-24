@@ -40,8 +40,9 @@ type Scheduler struct {
 }
 
 type TUI struct {
-	Refresh Duration `toml:"refresh"`
-	Theme   string   `toml:"theme"`
+	Refresh    Duration `toml:"refresh"`
+	Theme      string   `toml:"theme"`
+	Animations bool     `toml:"animations"`
 }
 
 // Launch says how agents are started in tmux windows.
@@ -91,6 +92,8 @@ refresh = "1s"
 # "auto" asks the terminal whether its background is light or dark. Set "light"
 # or "dark" if yours does not answer.
 theme = "auto"
+# Move the marks of work that is under way. Turn off to keep the screen still.
+animations = true
 
 [launch]
 # Which agent "agenda start" and the UI open in a tmux window by default:
@@ -116,7 +119,7 @@ func defaults() Config {
 		Database:  Database{Path: "~/.local/share/agenda/agenda.db"},
 		Server:    Server{Addr: "127.0.0.1:7777"},
 		Scheduler: Scheduler{Enabled: true, Timezone: "Local"},
-		TUI:       TUI{Refresh: Duration(time.Second), Theme: "auto"},
+		TUI:       TUI{Refresh: Duration(time.Second), Theme: "auto", Animations: true},
 		Launch:    Launch{Agent: "claude", Max: 4, Tmux: "tmux", Resume: true},
 	}
 }

@@ -122,7 +122,7 @@ func TestOneSessionPerPlanAndOneWindowPerStory(t *testing.T) {
 	if st := f.story(1); st.Assignee != b.Agent || st.Status != core.StoryInProgress {
 		t.Errorf("story is %s, held by %q", st.Status, st.Assignee)
 	}
-	for _, want := range []string{"new-session -d", "-s plan-1", "-n ◐ first 0/2", "-- true You are claude-1,", "new-window -d -t =plan-1:", "-- true --flag You are codex-2,"} {
+	for _, want := range []string{"new-session -d", "-s plan-1", "-n ● first 0/2", "-- true You are claude-1,", "new-window -d -t =plan-1:", "-- true --flag You are codex-2,"} {
 		if !strings.Contains(f.calls(), want) {
 			t.Errorf("tmux was not called with %q:\n%s", want, f.calls())
 		}
@@ -187,7 +187,7 @@ func TestSyncFollowsTheStoryAndTheWindow(t *testing.T) {
 	}
 	f.sync()
 	f.sync()
-	if n := strings.Count(f.calls(), "rename-window -t %1 ◐ first 1/2"); n != 1 {
+	if n := strings.Count(f.calls(), "rename-window -t %1 ● first 1/2"); n != 1 {
 		t.Errorf("renamed %d times, want once:\n%s", n, f.calls())
 	}
 

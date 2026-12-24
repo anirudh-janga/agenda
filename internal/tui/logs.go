@@ -48,13 +48,13 @@ func level(l slog.Level) string {
 func levelMark(l slog.Level) string {
 	switch {
 	case l >= slog.LevelError:
-		return red.Render("✗")
+		return red.Render(cross)
 	case l >= slog.LevelWarn:
-		return yellow.Render("!")
+		return yellow.Render(exclamation)
 	case l >= slog.LevelInfo:
-		return blue.Render("●")
+		return blue.Render(disc)
 	}
-	return dim.Render("·")
+	return dim.Render(middleDot)
 }
 
 func (s *logs) rows(a *app) []row {

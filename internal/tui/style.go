@@ -56,10 +56,10 @@ func use(p palette) {
 	badge = text(p.onAccent).Bold(true).Background(p.cyan)
 	looks = statusLooks()
 	runLooks = map[string]look{
-		core.RunSent:    {"○", plain},
-		core.RunRead:    {"◐", yellow},
-		core.RunAcked:   {"✓", green},
-		core.RunSkipped: {"–", dim},
+		core.RunSent:    {circle, plain},
+		core.RunRead:    {disc, yellow},
+		core.RunAcked:   {tick, green},
+		core.RunSkipped: {dash, dim},
 	}
 }
 
@@ -70,29 +70,29 @@ type look struct {
 
 func statusLooks() map[string]look {
 	return map[string]look{
-		core.PlanDraft:    {"◌", magenta},
-		core.PlanActive:   {"●", blue},
-		core.PlanPaused:   {"‖", yellow},
-		core.PlanDone:     {"✓", green}, // also stories and tasks
-		core.PlanArchived: {"▪", dim},
+		core.PlanDraft:    {circle, magenta},
+		core.PlanActive:   {disc, blue},
+		core.PlanPaused:   {circle, yellow},
+		core.PlanDone:     {tick, green}, // also stories and tasks
+		core.PlanArchived: {dash, dim},
 
-		core.WaveLocked:     {"·", dim},
-		core.WaveOpen:       {"◆", blue},
-		core.WaveFinished:   {"✓", green},
-		core.WaveValidating: {"◎", yellow},
+		core.WaveLocked:     {circle, dim},
+		core.WaveOpen:       {disc, blue},
+		core.WaveFinished:   {tick, green},
+		core.WaveValidating: {exclamation, yellow},
 
-		core.StoryTodo:       {"○", plain}, // also tasks
-		core.StoryInProgress: {"◐", yellow},
-		core.StoryBlocked:    {"✗", red},
-		core.StoryVerifying:  {"◎", magenta},
-		core.StoryCancelled:  {"–", dim},
+		core.StoryTodo:       {circle, plain}, // also tasks
+		core.StoryInProgress: {disc, yellow},
+		core.StoryBlocked:    {cross, red},
+		core.StoryVerifying:  {disc, magenta},
+		core.StoryCancelled:  {dash, dim},
 
-		core.CheckPending: {"○", dim},
-		core.CheckPassed:  {"✓", green},
-		core.CheckFailed:  {"✗", red},
+		core.CheckPending: {circle, dim},
+		core.CheckPassed:  {tick, green},
+		core.CheckFailed:  {cross, red},
 
-		core.TaskDoing:   {"◐", yellow},
-		core.TaskSkipped: {"–", dim},
+		core.TaskDoing:   {disc, yellow},
+		core.TaskSkipped: {dash, dim},
 	}
 }
 

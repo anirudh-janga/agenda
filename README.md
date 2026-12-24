@@ -95,6 +95,34 @@ Every agent needs its own stable name. It can pass the name in each call, or hav
 
 A routine or message waits in the inbox until its agent next checks. What an agent notes when it finishes a routine shows under Routines.
 
+## What the marks and numbers mean
+
+Every row starts with a mark. There are few of them, because the words next to or under a mark say exactly what the state is.
+
+| Mark | Character | Meaning |
+| --- | --- | --- |
+| `⠋` `⠙` `⠹` … | Braille patterns, U+2800 to U+28FF | The spinner: an agent is working on it now, or on something in it when the row is closed. Also shown while agenda loads or sends |
+| `○` | White circle, U+25CB | Not started or not running: to do, draft, locked, paused, not read, quiet, or the server is off |
+| `●` | Black circle, U+25CF | Started, open or active. On a story, no agent is working on it now, for example because its window was closed or it is at its usage limit |
+| `✓` | Check mark, U+2713 | Done, passed or acked |
+| `✗` | Ballot X, U+2717 | Blocked, failed or an error |
+| `–` | En dash, U+2013 | Cancelled, skipped or archived |
+| `!` | Exclamation mark, U+0021 | A wave that waits for your check, or a warning in the logs |
+| `·` | Middle dot, U+00B7 | An item without a state, such as a link, a revision or a note |
+| `▸` `▾` | Right- and down-pointing small triangles, U+25B8 and U+25BE | A closed or an open row |
+
+With `tui.animations = false`, work under way shows a still `●`.
+
+| Number | Example | Meaning |
+| --- | --- | --- |
+| In the tabs | `1 Plans` | The key that opens the tab |
+| In brackets | `Plans (3)`, `needs you (2)` | How many things wait for you |
+| In the title of a list | `Plans 7/12` | The selected row, and how many rows there are |
+| In progress | `3 of 6 stories`, `1 of 2 tasks` | How many are closed: done, or cancelled or skipped |
+| Before a wave | `2. Agents` | The place of the wave in its plan |
+| In the name of a tmux window | `● Inbox 1/2` | Closed tasks and all tasks of the story. Marks do not move here |
+| In the title of the details | `Details 40%` | How far you have scrolled |
+
 ## What needs you
 
 Plans and waves say `needs you`, and the Plans tab counts everything that does:
@@ -236,6 +264,7 @@ The logs show what the server does, such as every tool that an agent calls. They
 | `launch.tmux` | `tmux` | The tmux command; use a full path if agenda cannot find it |
 | `tui.refresh` | `1s` | How often the UI reads the database |
 | `tui.theme` | `auto` | `light` or `dark` if your terminal does not report its background |
+| `tui.animations` | `true` | Move the marks of work that is under way; `false` keeps the screen still |
 
 The plugin connects to the default address without a token. If you change either, add the server to your client by hand. The server speaks plain HTTP, so put it behind TLS before exposing it to a network.
 
