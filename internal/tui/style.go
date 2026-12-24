@@ -76,9 +76,10 @@ func statusLooks() map[string]look {
 		core.PlanDone:     {"✓", green}, // also stories and tasks
 		core.PlanArchived: {"▪", dim},
 
-		core.WaveLocked:   {"·", dim},
-		core.WaveOpen:     {"◆", blue},
-		core.WaveFinished: {"✓", green},
+		core.WaveLocked:     {"·", dim},
+		core.WaveOpen:       {"◆", blue},
+		core.WaveFinished:   {"✓", green},
+		core.WaveValidating: {"◎", yellow},
 
 		core.StoryTodo:       {"○", plain}, // also tasks
 		core.StoryInProgress: {"◐", yellow},
@@ -102,8 +103,11 @@ func glyph(status string) string {
 
 // word is a status as people write it.
 func word(status string) string {
-	if status == core.StoryTodo {
+	switch status {
+	case core.StoryTodo:
 		return "to do"
+	case core.WaveValidating:
+		return "waiting for you"
 	}
 	return strings.ReplaceAll(status, "_", " ")
 }

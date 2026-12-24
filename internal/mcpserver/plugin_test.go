@@ -70,7 +70,7 @@ func TestSkillsMatchTheServer(t *testing.T) {
 			t.Errorf("prompt %s differs from the skill", name)
 		}
 	}
-	notTools := map[string]bool{"wait_seconds": true, "story_id": true, "plan_id": true, "take_over": true, "reply_to": true, "next_run": true, "in_progress": true, "from_plan_id": true}
+	notTools := map[string]bool{"wait_seconds": true, "story_id": true, "plan_id": true, "take_over": true, "reply_to": true, "next_run": true, "in_progress": true, "from_plan_id": true, "human_checks": true}
 	for _, tool := range tools.Tools {
 		if !mentioned[tool.Name] {
 			t.Errorf("no skill mentions the tool %s", tool.Name)

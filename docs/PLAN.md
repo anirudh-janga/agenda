@@ -230,6 +230,15 @@ with nobody watching.
 - Accept: an existing draft can become a revision of another
 - Post-success: two models revise a real plan, a third merges them, and the result is carried out
 
+### 7.2 Human checks for a wave
+**Goal:** you see what a wave produced before the next one builds on it.
+- Accept: a check has steps to set up, validate, confirm and tear down, shown as a tree
+- Accept: only the person can pass or fail it
+- Accept: you are asked when the last story of the wave is finished, and the next wave waits
+- Accept: a failure reaches the agents of the wave, and you are asked again after the fix
+- Accept: revisions carry human checks too
+- Post-success: check a real wave using nothing but its steps
+
 ## How each story ships
 
 One branch, one small PR. Tests pass locally with the race detector, the story's

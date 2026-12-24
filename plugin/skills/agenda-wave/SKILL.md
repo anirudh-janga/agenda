@@ -33,6 +33,21 @@ Look at the open wave in `get_plan`:
 - **in_progress** or **verifying** for a long time: check the holder with `list_agents` and send it a message. If it has been gone for a while, claim the story by its ID with `take_over`.
 - **todo**: nobody is working. Claim one or tell the person.
 
+## Human checks
+
+Some results have to be seen: how a page looks, how an app feels, what happens on a real phone. For those, give the wave human checks, with `human_checks` in a new plan or with `add_human_checks`. Each one has:
+
+- **setup**: exact commands, folders and URLs to get the result running, from a fresh terminal
+- **steps**: what to do and look at, in order
+- **confirm**: what the person should see if it is right, specific enough to say no to
+- **teardown**: how to stop and clean up everything that setup started
+
+The person is asked when every story in the wave is finished, and the next wave waits for them. So add one only where human eyes are needed, and combine what can be seen in one go.
+
+Plans are written before the result exists. Before you finish the last story of a wave, try the setup and teardown yourself, and correct them with `edit_human_check`.
+
+You cannot record the result, and must not ask the person to skip it. If a check fails, you get a message with what they saw. Fix it with a new story in that wave (`add_stories`), and the person is asked again when it is done.
+
 ## Closing a wave
 
 Leave an `add_note` on the plan (`plan_id`) with what the next wave should know: decisions, surprises, what to do differently.

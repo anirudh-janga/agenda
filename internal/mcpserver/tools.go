@@ -74,11 +74,12 @@ type outline struct {
 }
 
 type waveOutline struct {
-	ID      int64          `json:"id"`
-	Title   string         `json:"title"`
-	Goal    string         `json:"goal,omitempty"`
-	State   string         `json:"state"`
-	Stories []storyOutline `json:"stories"`
+	ID          int64              `json:"id"`
+	Title       string             `json:"title"`
+	Goal        string             `json:"goal,omitempty"`
+	State       string             `json:"state"`
+	Stories     []storyOutline     `json:"stories"`
+	HumanChecks []*core.HumanCheck `json:"human_checks,omitempty"`
 }
 
 type storyOutline struct {
@@ -106,7 +107,7 @@ func outlinePlan(p *core.Plan) outline {
 	o := summarize(p)
 	o.Context, o.Revisions = p.Context, p.Revisions
 	for _, w := range p.Waves {
-		wo := waveOutline{ID: w.ID, Title: w.Title, Goal: w.Goal, State: p.State(w), Stories: []storyOutline{}}
+		wo := waveOutline{ID: w.ID, Title: w.Title, Goal: w.Goal, State: p.State(w), Stories: []storyOutline{}, HumanChecks: w.HumanChecks}
 		for _, st := range w.Stories {
 			wo.Stories = append(wo.Stories, storyOutline{st.ID, st.Title, st.Goal, st.Status, st.Assignee, st.Summary})
 		}
@@ -167,6 +168,18 @@ type addStoriesIn struct {
 	Stories []core.NewStory `json:"stories"`
 }
 
+type addHumanChecksIn struct {
+	caller
+	WaveID int64                `json:"wave_id"`
+	Checks []core.NewHumanCheck `json:"checks"`
+}
+
+type editHumanCheckIn struct {
+	caller
+	CheckID int64 `json:"human_check_id"`
+	core.HumanCheckEdit
+}
+
 type editStoryIn struct {
 	caller
 	StoryID int64 `json:"story_id"`
@@ -224,6 +237,16 @@ func addPlanTools(s *mcp.Server, store *core.Store, log *slog.Logger) {
 		"Append stories to an existing wave. A finished plan becomes active again.",
 		func(ctx context.Context, agent string, in addStoriesIn) (any, error) {
 			return outlined(store.AddStories(ctx, agent, in.WaveID, in.Stories))
+		})
+	add(s, store, log, false, "add_human_checks",
+		"Add checks to a wave that only the person can pass, by looking at the result: how to set it up, what to do, what to confirm and how to clean up. The person is asked when every story in the wave is finished, and the next wave waits for them.",
+		func(ctx context.Context, agent string, in addHumanChecksIn) (any, error) {
+			return outlined(store.AddHumanChecks(ctx, agent, in.WaveID, in.Checks))
+		})
+	add(s, store, log, false, "edit_human_check",
+		"Improve the instructions of a human check that has not passed, for example with the exact commands and URLs once they are known. Only the person can record the result.",
+		func(ctx context.Context, agent string, in editHumanCheckIn) (any, error) {
+			return outlined(store.EditHumanCheck(ctx, agent, in.CheckID, in.HumanCheckEdit))
 		})
 	add(s, store, log, false, "edit_story",
 		"Refine an unfinished story: change its title, goal or details, or add checks and tasks. Existing checks cannot be removed.",

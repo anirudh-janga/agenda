@@ -57,6 +57,9 @@ func (a *app) startForm(selected string) tea.Cmd {
 	if kind == revisionKey {
 		return a.say("Agents work on the final plan. Press a to make this revision final.")
 	}
+	if kind == humanKey {
+		return a.say("This check is for you. Press v to record what you saw.")
+	}
 	plan, st := a.find(selected)
 	if plan == nil || a.Launch == nil {
 		return a.say("Select a plan, wave, story or task to start an agent on it.")

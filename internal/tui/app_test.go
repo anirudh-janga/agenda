@@ -523,7 +523,22 @@ func TestAdoptingARevision(t *testing.T) {
 	h.wellFormed()
 	h.press("d", "s")
 	h.see("Agents work on the final plan")
-	h.press("a")
+
+	// The breakdown: critique, waves, stories, and the whole story.
+	h.press("enter")
+	h.see("Critique and changes", "1. Wave of Better")
+	h.hide("third")
+	h.press("j", "enter")
+	h.see("Revision 2 of Alpha", "Too thin")
+	h.press("d", "j", "enter")
+	h.see("second", "third")
+	h.wellFormed()
+	h.press("d")
+	h.see("wave in revision 2")
+	h.press("d", "j", "j", "enter")
+	h.see("story in revision 2", "details of third", "Acceptance criteria", "criterion", "real test", "task of third")
+	h.wellFormed()
+	h.press("d", "a")
 	h.see("Make revision 2 of Alpha final")
 	h.wellFormed()
 	h.press("ctrl+s")
@@ -531,6 +546,66 @@ func TestAdoptingARevision(t *testing.T) {
 	h.hide("under review")
 	h.press("a")
 	h.see("final already")
+
+	// Revisions stay readable once the work has started.
+	if _, err := h.Store.SetPlanStatus(t.Context(), core.User, plan.ID, core.PlanActive); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
+	h.see("Revision 1", "Critique and changes", "third")
+}
+
+func TestHumanChecksInTheTree(t *testing.T) {
+	h := start(t, 120, 50)
+	n := newPlan("Alpha", "first")
+	n.Waves[0].HumanChecks = []core.NewHumanCheck{{Title: "The globe spins", Setup: []string{"npm run dev"},
+		Steps: []string{"open localhost"}, Confirm: []string{"it turns east"}, Teardown: []string{"stop the server"}}}
+	n.Waves = append(n.Waves, newPlan("later", "second").Waves...)
+	plan := h.create(n)
+	h.press("j", "enter", "j", "j")
+	h.see("The globe spins", "human check · pending")
+	h.hide("npm run dev")
+	h.press("enter")
+	h.see("Set up", "1. npm run dev", "Validate", "1. open localhost", "Confirm that", "1. it turns east", "Tear down", "1. stop the server")
+	h.wellFormed()
+	h.press("v")
+	h.see("cannot be checked yet")
+	h.press("j", "enter")
+	h.hide("npm run dev")
+	h.press("d")
+	h.see("npm run dev", "You will be asked when every story")
+	h.press("d")
+
+	if _, err := h.Store.CancelStory(t.Context(), "w", plan.Waves[0].Stories[0].ID, "not needed"); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
+	h.see("waiting for you")
+	h.press("v")
+	h.see("Check: The globe spins", "Result   passed")
+	h.press("down", "ctrl+s")
+	h.see("say what was wrong")
+	h.press("tab", "w", "e", "s", "t", "ctrl+s")
+	h.see("Recorded: failed", "human check · failed · west")
+	h.press("v", "ctrl+s")
+	h.see("Recorded: passed", "human check · passed", "finished")
+	h.hide("waiting for you")
+	h.wellFormed()
+
+	// A revision shows them the same way.
+	n.Activate, n.Title = false, "Beta"
+	beta := h.create(n)
+	if _, err := h.Store.ProposeRevision(t.Context(), "critic", beta.ID, core.NewRevision{Summary: "fine"}); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
+	h.press("g", "enter", "j")
+	h.press("enter")
+	h.press("j", "j", "enter", "j", "j", "enter")
+	h.see("human check", "1. it turns east")
+	h.press("d")
+	h.see("human check in revision 1", "stop the server")
+	h.wellFormed()
 }
 
 func TestChoosingTheTmuxSession(t *testing.T) {
