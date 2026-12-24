@@ -61,6 +61,7 @@ func (s *Store) ReserveWindow(ctx context.Context, actor string, storyID int64, 
 			WHERE w.story_id = ? AND w.agent = s.assignee)`, storyID).Scan(&gone); err != nil {
 			return err
 		}
+		opened := s.now() // before the claim, so that WindowFailed can tell it apart from older ones
 		// The model is not known until the agent introduces itself.
 		if err := s.setProfile(tx, agent, program, ""); err != nil {
 			return err
@@ -68,7 +69,7 @@ func (s *Store) ReserveWindow(ctx context.Context, actor string, storyID int64, 
 		if b, err = s.claim(tx, agent, storyID, gone); err != nil {
 			return err
 		}
-		w = &Window{PlanID: b.PlanID, StoryID: storyID, Agent: agent, Program: program, OpenedAt: s.now()}
+		w = &Window{PlanID: b.PlanID, StoryID: storyID, Agent: agent, Program: program, OpenedAt: opened}
 		w.ID, err = insert(tx, "INSERT INTO windows (plan_id, story_id, agent, program, opened_at) VALUES (?, ?, ?, ?, ?)",
 			w.PlanID, w.StoryID, w.Agent, w.Program, w.OpenedAt.UnixMilli())
 		if err != nil {
