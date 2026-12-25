@@ -192,7 +192,7 @@ Or press `s` in the UI on a plan, wave, story or task, and choose the agent with
 | --- | --- |
 | ![Starting agents](docs/screenshots/start.png) | ![Stories with open windows](docs/screenshots/windows.png) |
 
-To skip the dialog, select a story or a task and press the key of an agent: `c` for Claude Code, `y` for Antigravity or `X` for Codex. On a plan or a wave, or while the plan has no folder yet, the dialog still opens, with that agent filled in. The bottom line shows the keys of the agents that you have installed. [Change the keys](#change-how-agents-start) as you like.
+On a story or a task, the dialog lists a key for each agent that you have installed. Press it to start that agent right away: `s` `c` for Claude Code, `s` `y` for Antigravity, `s` `X` for Codex. On a plan or a wave, type one or more agents instead. [Change the keys](#change-how-agents-start) as you like.
 
 - A plan or a wave gets one agent per story, for the stories that are ready now. Start it again when the next wave opens. `launch.max` limits how many run at once.
 - An agent started on a task claims the story, does only that task, and releases the story. Close its window before you start another agent on the same story.
@@ -228,7 +228,7 @@ claude = ["claude", "--permission-mode", "acceptEdits", "{prompt}"]
 opencode = ["opencode", "--prompt", "{prompt}"]
 ```
 
-`[launch.keys]` sets the keys that start one certain agent. Yours come on top of these, and `""` turns one off. `O` works once you have added OpenCode as above.
+`[launch.keys]` sets the keys that start one certain agent in the dialog. Yours come on top of these, and `""` turns one off. `O` works once you have added OpenCode as above.
 
 ```toml
 [launch.keys]
@@ -248,7 +248,7 @@ O = "opencode"
 | `d` | Open the details of the selected row; `d` or `esc` closes them |
 | `f` | On plans: show open, done, archived or all. |
 | `s` | Start an agent on a story or a task, or on every story that is ready in a wave or plan |
-| `c` `y` `X` | Start Claude Code, Antigravity or Codex on a story or a task at once |
+| `s`, then `c` `y` `X` | On a story or a task: start Claude Code, Antigravity or Codex |
 | `o` | Go to the story's tmux window |
 | `a` `p` `u` | On plans: activate, pause, unblock a story. `a` on a revision makes it final |
 | `v` | Record the result of a human check |

@@ -65,8 +65,8 @@ type plans struct {
 func newPlans() *plans { return &plans{open: map[string]bool{}} }
 
 func (p *plans) name() string { return "Plans" }
-func (p *plans) hints(a *app) string {
-	return "s start  " + a.data.starts + "o window  a activate  p pause  u unblock  f show: " + planFilters[p.filter].name
+func (p *plans) hints() string {
+	return "s start  o window  a activate  p pause  u unblock  f show: " + planFilters[p.filter].name
 }
 
 func (p *plans) empty(a *app) string {
@@ -485,7 +485,7 @@ func (p *plans) key(a *app, key, selected string) tea.Cmd {
 	case "x":
 		return a.removeLink(selected)
 	case "s":
-		return a.startForm(selected, "")
+		return a.startForm(selected)
 	case "o":
 		return a.showWindow(selected)
 	case "f":
@@ -541,10 +541,6 @@ func (p *plans) key(a *app, key, selected string) tea.Cmd {
 					p.open[makeKey(storyKey, st.ID)] = key == "E"
 				}
 			}
-		}
-	default:
-		if a.Launch != nil && a.Launch.Keys[key] != "" {
-			return a.startForm(selected, a.Launch.Keys[key])
 		}
 	}
 	return nil
