@@ -731,9 +731,16 @@ func TestKeysThatStartOneAgent(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.refresh()
+	h.press("d", "d")
+	h.hide("o window") // there is none yet
 	h.press("s", "t")
 	h.see("Started an agent", "two-1")
 	h.hide("Start ALP-1")
+	h.press("d", "d")
+	h.see("s start  o window  f show")
+	h.press("j")
+	h.hide("o window") // the other story has none
+	h.press("k")
 
 	// Several agents can share a plan, so there the names are typed.
 	h.press("k", "k", "s", "t")

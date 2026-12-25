@@ -74,7 +74,7 @@ type screen interface {
 	// key handles a key press that the app does not handle itself.
 	key(a *app, key, selected string) tea.Cmd
 	// hints lists the screen's own keys for the footer.
-	hints() string
+	hints(a *app) string
 }
 
 // list is a screen's cursor and scroll state.
@@ -567,7 +567,7 @@ func (a *app) footer() string {
 	if a.form != nil {
 		return fit(dim.Render(" ctrl+s send  tab next field  esc cancel"), a.width)
 	}
-	hints := a.screens[a.tab].hints()
+	hints := a.screens[a.tab].hints(a)
 	if a.dialog {
 		return fit(dim.Render(" ↑↓ scroll  d or esc close"), a.width)
 	}
