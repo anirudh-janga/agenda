@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"maps"
 	"os/exec"
 	"slices"
 	"strings"
@@ -132,6 +133,35 @@ func (a *app) startForm(selected, with string) tea.Cmd {
 	a.form, cmd = f.openAt(0)
 	a.form.body.Placeholder = "Anything else the agent should know"
 	return cmd
+}
+
+// startHints lists the keys that start one agent, for the agents that are
+// installed. It looks for them on disk, so it does not belong in the update
+// loop.
+func startHints(l *launch.Launcher) string {
+	if l == nil {
+		return ""
+	}
+	found := map[string]bool{}
+	for _, agent := range l.Agents() {
+		found[agent.Name] = agent.Found
+	}
+	upper := func(key string) int { // capitals go last
+		if key != strings.ToLower(key) {
+			return 1
+		}
+		return 0
+	}
+	keys := slices.SortedFunc(maps.Keys(l.Keys), func(x, y string) int {
+		return cmp.Or(upper(x)-upper(y), cmp.Compare(x, y))
+	})
+	var hints strings.Builder
+	for _, key := range keys {
+		if name := l.Keys[key]; found[name] {
+			hints.WriteString(key + " " + name + "  ")
+		}
+	}
+	return hints.String()
 }
 
 // attachMsg asks to hand the terminal to a command until it ends.
