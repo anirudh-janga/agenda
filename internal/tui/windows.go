@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"os/exec"
@@ -51,8 +52,10 @@ func limitedFact(a *app, until time.Time) string {
 var kinds = map[byte]launch.Kind{planKey: launch.Plan, waveKey: launch.Wave, storyKey: launch.Story, taskKey: launch.Task}
 
 // startForm asks how to start agents on the selected row: on a story, on one
-// task, or on every story that is ready in a wave or plan.
-func (a *app) startForm(selected string) tea.Cmd {
+// task, or on every story that is ready in a wave or plan. With an agent named,
+// it starts that one on a story or task without asking, if the plan has a
+// folder.
+func (a *app) startForm(selected, with string) tea.Cmd {
 	kind, id := parseKey(selected)
 	if kind == revisionKey {
 		return a.say("Agents work on the final plan. Press a to make this revision final.")
@@ -71,6 +74,21 @@ func (a *app) startForm(selected string) tea.Cmd {
 	if err != nil {
 		return a.do("", func() error { return err })
 	}
+	const here = "this one"
+	inTmux, own := launch.InTmux(), launch.SessionName(plan.ID)
+	start := func(notice string, agents []string, folder, extra, session string) tea.Cmd {
+		return a.do(notice, func() error {
+			if session != here && session != own {
+				return fmt.Errorf("the session is %q or %q, not %q", here, own, session)
+			}
+			_, err := a.Launch.Start(a.ctx, launch.Request{Actor: core.User, Targets: targets,
+				Agents: agents, Folder: folder, Extra: extra, OwnSession: session == own})
+			return err
+		})
+	}
+	if with != "" && st != nil && plan.Folder != "" {
+		return start(fmt.Sprintf("Started %s on %s", with, storyName(st)), []string{with}, "", "", here)
+	}
 	title := "Start " + planName(plan)
 	switch {
 	case kind == taskKey:
@@ -85,18 +103,16 @@ func (a *app) startForm(selected string) tea.Cmd {
 		}
 	}
 	hint := "None of the agents is installed. See [launch.agents] in the config file."
-	agent := a.Launch.Default
+	agent := cmp.Or(with, a.Launch.Default)
 	if len(names) > 0 {
 		hint = "Up and down choose the agent: " + strings.Join(names, ", ")
-		if !slices.Contains(names, agent) {
+		if with == "" && !slices.Contains(names, agent) {
 			agent = names[0]
 		}
 	}
 	if len(targets) > 1 {
 		hint = fmt.Sprintf("Opens %d windows; agents separated by commas take turns. %s", len(targets), hint)
 	}
-	const here = "this one"
-	inTmux, own := launch.InTmux(), launch.SessionName(plan.ID)
 	f := newForm(title, hint,
 		func(fields []string, extra string) tea.Cmd {
 			notice := "Started an agent in a new window"
@@ -107,15 +123,7 @@ func (a *app) startForm(selected string) tea.Cmd {
 			if inTmux {
 				session = strings.TrimSpace(fields[2])
 			}
-			return a.do(notice, func() error {
-				if session != here && session != own {
-					return fmt.Errorf("the session is %q or %q, not %q", here, own, session)
-				}
-				_, err := a.Launch.Start(a.ctx, launch.Request{Actor: core.User, Targets: targets,
-					Agents: strings.Split(fields[0], ","), Folder: strings.TrimSpace(fields[1]), Extra: extra,
-					OwnSession: session == own})
-				return err
-			})
+			return start(notice, strings.Split(fields[0], ","), strings.TrimSpace(fields[1]), extra, session)
 		}).choice("Agent", agent, names).field("Folder", plan.Folder)
 	if inTmux { // elsewhere there is only the plan's session
 		f.choice("Session", here, []string{here, own})

@@ -699,6 +699,47 @@ func TestChoosingTheTmuxSession(t *testing.T) {
 	h.hide("Session  ")
 }
 
+func TestKeysThatStartOneAgent(t *testing.T) {
+	h := start(t, 120, 50)
+	dir := t.TempDir()
+	t.Setenv("FAKE_TMUX", dir)
+	t.Setenv("TMUX", dir+",1,0")
+	t.Setenv("TMUX_PANE", "%own")
+	command, err := filepath.Abs("../launch/testdata/tmux")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.Launch = launch.New(h.Store, config.Launch{Agent: "one", Max: 5, Tmux: command,
+		Agents: map[string][]string{"one": {"true", "{prompt}"}, "two": {"true", "{prompt}"}, "gone": {"no-such-program", "{prompt}"}},
+		Keys:   map[string]string{"t": "two", "w": "gone", "y": ""}})
+	plan := h.create(newPlan("Alpha", "first", "second"))
+	h.press("?")
+	h.see("X  c  t  w        start at once: codex, claude, two, gone")
+	h.hide("agy", "opencode", "{starts}")
+	h.wellFormed()
+
+	// The first start has to ask for the folder.
+	h.press("x", "j", "right", "j", "t")
+	h.see("Start ALP-1 first", "Agent    two", "Folder")
+	h.press("esc")
+	if err := h.Store.SetPlanFolder(t.Context(), plan.ID, dir); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
+	h.press("y")
+	h.hide("Start ALP-1")
+	h.press("w")
+	h.see("gone is not installed")
+	h.press("t")
+	h.see("Started two on ALP-1 first", "two-1")
+	h.press("t")
+	h.see("already has a window")
+
+	// Several windows at once are worth a question.
+	h.press("k", "t")
+	h.see("Start ALP Alpha", "Agent    two")
+}
+
 func TestStats(t *testing.T) {
 	h := start(t, 100, 40)
 	h.press("3")

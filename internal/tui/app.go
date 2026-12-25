@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -499,7 +500,7 @@ func (a *app) render() string {
 	}
 	body := a.body()
 	if a.help {
-		body = panel("Help", strings.Split(helpText, "\n"), a.width, a.bodyHeight(), true)
+		body = panel("Help", strings.Split(a.helpText(), "\n"), a.width, a.bodyHeight(), true)
 	}
 	return a.header() + "\n" + body + "\n" + a.footer()
 }
@@ -666,12 +667,27 @@ func overlay(back, box string) string {
 	return strings.Join(lines, "\n")
 }
 
+// helpText explains the keys, with those that start one agent as configured.
+func (a *app) helpText() string {
+	line := ""
+	if a.Launch != nil && len(a.Launch.Keys) > 0 {
+		keys := slices.Sorted(maps.Keys(a.Launch.Keys))
+		var names []string
+		for _, key := range keys {
+			names = append(names, a.Launch.Keys[key])
+		}
+		line = fmt.Sprintf("   %-17s start at once: %s\n", strings.Join(keys, "  "), strings.Join(names, ", "))
+	}
+	return strings.Replace(helpText, "{starts}\n", line, 1)
+}
+
 const helpText = `
  Acting
    a  p              activate or pause a plan; a makes a revision final
    u  v              unblock a story; record the result of a human check
    L  R  x           add a link; set the repository; remove a link
    s                 start agents on a plan, wave, story or task
+{starts}
    o                 go to the tmux window of a story
    p  x              on routines: pause or resume, run now
    f                 on plans: choose what to show
