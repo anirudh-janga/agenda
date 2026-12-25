@@ -711,10 +711,13 @@ func TestKeysThatStartOneAgent(t *testing.T) {
 	}
 	h.Launch = launch.New(h.Store, config.Launch{Agent: "one", Max: 5, Tmux: command,
 		Agents: map[string][]string{"one": {"true", "{prompt}"}, "two": {"true", "{prompt}"}, "gone": {"no-such-program", "{prompt}"}},
-		Keys:   map[string]string{"t": "two", "w": "gone", "y": ""}})
+		Keys:   map[string]string{"t": "two", "w": "gone", "y": "", "A": "one"}})
 	plan := h.create(newPlan("Alpha", "first", "second"))
+	h.refresh()
+	h.see("t two  A one  o window")
+	h.hide("w gone") // not installed
 	h.press("?")
-	h.see("X  c  t  w        start at once: codex, claude, two, gone")
+	h.see("A  X  c  t  w     start at once: one, codex, claude, two, gone")
 	h.hide("agy", "opencode", "{starts}")
 	h.wellFormed()
 

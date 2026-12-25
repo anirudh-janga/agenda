@@ -192,7 +192,7 @@ Or press `s` in the UI on a plan, wave, story or task, and choose the agent with
 | --- | --- |
 | ![Starting agents](docs/screenshots/start.png) | ![Stories with open windows](docs/screenshots/windows.png) |
 
-To skip the dialog, select a story or a task and press the key of an agent: `c` for Claude Code, `y` for Antigravity or `X` for Codex. On a plan or a wave, or while the plan has no folder yet, the dialog still opens, with that agent filled in. [Change the keys](#change-how-agents-start) as you like.
+To skip the dialog, select a story or a task and press the key of an agent: `c` for Claude Code, `y` for Antigravity or `X` for Codex. On a plan or a wave, or while the plan has no folder yet, the dialog still opens, with that agent filled in. The bottom line shows the keys of the agents that you have installed. [Change the keys](#change-how-agents-start) as you like.
 
 - A plan or a wave gets one agent per story, for the stories that are ready now. Start it again when the next wave opens. `launch.max` limits how many run at once.
 - An agent started on a task claims the story, does only that task, and releases the story. Close its window before you start another agent on the same story.

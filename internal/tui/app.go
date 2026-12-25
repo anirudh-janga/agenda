@@ -74,7 +74,7 @@ type screen interface {
 	// key handles a key press that the app does not handle itself.
 	key(a *app, key, selected string) tea.Cmd
 	// hints lists the screen's own keys for the footer.
-	hints() string
+	hints(a *app) string
 }
 
 // list is a screen's cursor and scroll state.
@@ -161,6 +161,8 @@ type data struct {
 	stats    *core.Stats
 	problems []logfile.Entry // warnings and errors in the log, newest first
 	server   bool
+	// starts are the hints for the keys that start one agent.
+	starts string
 	// problem is what keeps the server or its log from working.
 	problem string
 }
@@ -212,7 +214,7 @@ func (a *app) tick() tea.Cmd {
 // load reads everything the screens show. It runs outside the update loop, so
 // it only touches values copied here.
 func (a *app) load() tea.Cmd {
-	ctx, store, addr, logPath, problem := a.ctx, a.Store, a.Addr, a.LogPath, a.Problem
+	ctx, store, addr, logPath, problem, launcher := a.ctx, a.Store, a.Addr, a.LogPath, a.Problem, a.Launch
 	about := a.lists[0].selected()
 	known, wanted := a.data.contents, map[int64]bool{}
 	if kind, id := parseKey(about); kind == revisionKey {
@@ -228,6 +230,7 @@ func (a *app) load() tea.Cmd {
 	return func() tea.Msg {
 		m := loadedMsg{at: time.Now()}
 		m.server = serverUp(ctx, addr)
+		m.starts = startHints(launcher)
 		if !m.server && problem != nil {
 			m.problem = problem()
 		}
@@ -567,7 +570,7 @@ func (a *app) footer() string {
 	if a.form != nil {
 		return fit(dim.Render(" ctrl+s send  tab next field  esc cancel"), a.width)
 	}
-	hints := a.screens[a.tab].hints()
+	hints := a.screens[a.tab].hints(a)
 	if a.dialog {
 		return fit(dim.Render(" ↑↓ scroll  d or esc close"), a.width)
 	}
