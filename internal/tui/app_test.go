@@ -226,7 +226,7 @@ func TestScrollStaysInRange(t *testing.T) {
 	h.press("G")
 	h.press("k", "d", "G", "G")
 	h.see("details of story 29", "100%")
-	h.press("g", "esc", "g", "d")
+	h.press("g", "esc", "g", "j", "d")
 	h.see("Alpha", "Goal")
 	h.press("d")
 	h.press("G", "C")
@@ -248,16 +248,114 @@ func TestTextFromAgentsCannotBreakTheScreen(t *testing.T) {
 	h.wellFormed()
 }
 
-func TestFilterHidesArchivedPlans(t *testing.T) {
-	h := start(t, 100, 30)
-	p := h.create(newPlan("Alpha", "one"))
-	if _, err := h.Store.SetPlanStatus(t.Context(), core.User, p.ID, core.PlanArchived); err != nil {
+func TestPlansAreGroupedByStatus(t *testing.T) {
+	h := start(t, 100, 40)
+	ctx := t.Context()
+	set := func(p *core.Plan, status string) {
+		t.Helper()
+		if _, err := h.Store.SetPlanStatus(ctx, "bob", p.ID, status); err != nil {
+			t.Fatal(err)
+		}
+		h.refresh()
+	}
+	open := h.create(newPlan("Opened", "one"))
+	h.see("▾ · Open · 1 plan", "Plans 2/") // on the plan, so that s works at once
+	h.hide("Drafts", "Paused", "Closed")
+	n := newPlan("Drafted", "two")
+	n.Activate = false
+	h.create(n)
+	set(h.create(newPlan("Resting", "three")), core.PlanPaused)
+	set(h.create(newPlan("Shelved", "four")), core.PlanArchived)
+	if _, err := h.Store.CancelStory(ctx, "bob", h.create(newPlan("Finished", "five")).Waves[0].Stories[0].ID, "not needed"); err != nil {
 		t.Fatal(err)
 	}
 	h.refresh()
-	h.see("No open plans")
+	h.see("▾ · Drafts · 1 plan", "Drafted", "▾ · Open · 1 plan", "Opened", "▸ · Paused · 1 plan", "▸ · Closed · 2 plans")
+	h.hide("Resting", "Shelved", "Finished")
+	last := -1
+	for _, name := range []string{"Drafts", "Open ·", "Paused", "Closed"} {
+		at := strings.Index(h.screen(), name)
+		if at < last {
+			t.Errorf("%s is out of order", name)
+		}
+		last = at
+	}
+	h.wellFormed()
+
+	h.press("G", "d")
+	h.see("done or archived", "Shelved", "Finished")
+	h.wellFormed()
+	h.press("d", "s")
+	h.see("Select a plan")
+	h.press("right")
+	h.see("Shelved", "archived", "Finished", "done")
+	h.press("left")
+	h.hide("Shelved")
+
+	// One group at a time, without its heading.
+	h.see("f filter: all")
+	h.press("f")
+	h.see("f filter: drafts", "Drafted", "Plans 1/")
+	h.hide("Opened", "Paused ·", "1 plan")
+	h.press("f")
+	h.see("f filter: open", "Opened")
+	h.hide("Drafted")
 	h.press("f", "f")
-	h.see("Alpha", "show: archived")
+	h.see("f filter: closed", "Shelved", "Finished", "Plans 1/2")
+	h.wellFormed()
+	h.press("j", "right", "C")
+	h.see("Plans 2/2")
+	h.press("f")
+	h.see("f filter: all", "Opened", "Plans 2/") // Closed is still folded
+	h.press("j", "j", "j", "f", "f")
+	h.see("f filter: open", "1. Wave of Opened")
+	h.press("f", "f", "f")
+	h.see("f filter: all")
+
+	h.press("E") // everything with work left
+	h.see("Resting", "task of three")
+	h.hide("Shelved")
+	h.press("C")
+	h.see("Resting", "Opened")
+	h.hide("task of")
+
+	// A plan moves as its status changes.
+	h.press("g", "j", "j", "j")
+	if got, want := h.lists[0].selected(), makeKey(planKey, open.ID); got != want {
+		t.Fatalf("selected %s, not %s", got, want)
+	}
+	h.press("f", "f")
+	if got, want := h.lists[0].selected(), makeKey(planKey, open.ID); got != want {
+		t.Errorf("filtering moved the selection from %s to %s", want, got)
+	}
+	set(open, core.PlanArchived)
+	h.see("No plans here any more")
+	h.wellFormed()
+	h.press("f", "f", "f")
+	h.see("Closed · 3 plans")
+	h.hide("Open ·", "Opened")
+	h.wellFormed()
+}
+
+func TestFoldedGroupsSayWhatIsInThem(t *testing.T) {
+	h := start(t, 100, 30)
+	h.Animate = true
+	h.create(newPlan("Alpha", "one", "two"))
+	for _, name := range []string{"bob", "ann"} {
+		if _, err := h.Store.ClaimNext(t.Context(), name, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := h.Store.BlockStory(t.Context(), "bob", 1, "Which color?"); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
+	h.press("g")
+	h.see("▾ · Open · 1 plan")
+	h.press("left")
+	h.see("▸ ⠋ Open", "1 plan · needs you")
+	h.hide("Alpha")
+	h.wellFormed()
 }
 
 func (h harness) typeText(s string) {
@@ -499,7 +597,7 @@ func TestAdoptingARevision(t *testing.T) {
 	}
 	h.refresh()
 	h.see("under review", "3 revisions")
-	h.press("k", "k", "k", "k", "right", "j")
+	h.press("g", "j", "right", "j")
 	h.see("Revisions", "1. Wave of Alpha")
 	h.hide("Revision 1")
 	if s := h.screen(); strings.Index(s, "Revisions") > strings.Index(s, "1. Wave of Alpha") {
@@ -592,7 +690,7 @@ func TestHumanChecksInTheTree(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.refresh()
-	h.press("g", "enter", "j", "enter", "j")
+	h.press("g", "j", "enter", "j", "enter", "j")
 	h.press("enter")
 	h.press("j", "j", "enter", "j", "j", "enter")
 	h.see("human check", "1. it turns east")
@@ -637,7 +735,7 @@ func TestLinksAndAttribution(t *testing.T) {
 	h.press("j")
 	h.hide("The fix")
 
-	h.press("g", "R")
+	h.press("g", "j", "R")
 	h.typeText("git@github.com:o/r.git")
 	h.press("tab")
 	h.typeText("main")
@@ -674,7 +772,7 @@ func TestChoosingTheTmuxSession(t *testing.T) {
 	h.press("down")
 	h.see("Session  plan-1")
 	h.wellFormed()
-	h.see("Plans 3/", "Alpha") // the list stays in view behind the form
+	h.see("Plans 4/", "Alpha") // the list stays in view behind the form
 	for _, size := range [][2]int{{200, 60}, {80, 24}, {60, 16}, {45, 12}, {30, 8}, {120, 30}} {
 		h.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
 		h.see("Agent ", "Folder ")
@@ -737,7 +835,7 @@ func TestKeysThatStartOneAgent(t *testing.T) {
 	h.see("Started an agent", "two-1")
 	h.hide("Start ALP-1")
 	h.press("d", "d")
-	h.see("s start  o window  f show")
+	h.see("s start  o window  f filter: all")
 	h.press("j")
 	h.hide("o window") // the other story has none
 	h.press("k")

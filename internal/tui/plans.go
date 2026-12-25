@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"slices"
@@ -14,6 +15,7 @@ import (
 
 // Row keys are a letter for the kind followed by the ID.
 const (
+	groupKey = 'g' // by its index in planGroups
 	planKey  = 'p'
 	waveKey  = 'w'
 	storyKey = 's'
@@ -43,22 +45,42 @@ func parseKey(key string) (kind byte, id int64) {
 	return key[0], id
 }
 
-// planFilters are the sets of plans that "f" cycles through.
-var planFilters = []struct {
+// planGroups are the trees at the top level. Each holds the plans with certain
+// statuses, and only shows when there are any.
+var planGroups = []planGroup{
+	{"Drafts", "Plans to review before anyone can work on them.", []string{core.PlanDraft}, true},
+	{"Open", "Plans that agents can work on.", []string{core.PlanActive}, true},
+	{"Paused", "Plans that nobody can start new work on for now.", []string{core.PlanPaused}, false},
+	{"Closed", "Plans that are done or archived.", []string{core.PlanDone, core.PlanArchived}, false},
+}
+
+type planGroup struct {
 	name     string
-	statuses string
-}{
-	{"open", "draft active paused"},
-	{"done", "done"},
-	{"archived", "archived"},
-	{"all", "draft active paused done archived"},
+	about    string
+	statuses []string
+	open     bool // unless the user closes it
+}
+
+// closedGroup is the index of the group for plans that need no more work.
+const closedGroup = 3
+
+// grouped returns the plans in the group with this index.
+func (a *app) grouped(group int) []*core.Plan {
+	var plans []*core.Plan
+	for _, plan := range a.data.plans {
+		if slices.Contains(planGroups[group].statuses, plan.Status) {
+			plans = append(plans, plan)
+		}
+	}
+	return plans
 }
 
 // plans is the tree of plan, wave, story and task.
 type plans struct {
-	filter int
+	// only is the name of the one group to show, or "" for all.
+	only string
 	// open holds what the user opened or closed. Anything else has its default:
-	// active plans are open and the rest is closed.
+	// active plans and some groups are open, and the rest is closed.
 	open map[string]bool
 }
 
@@ -70,12 +92,12 @@ func (p *plans) hints(a *app) string {
 	if _, st := a.find(a.lists[a.tab].selected()); st != nil && a.window(st.ID) != nil {
 		window = "o window  "
 	}
-	return "s start  " + window + "f show: " + planFilters[p.filter].name
+	return "s start  " + window + "f filter: " + strings.ToLower(cmp.Or(p.only, "all"))
 }
 
 func (p *plans) empty(a *app) string {
 	if len(a.data.plans) > 0 {
-		return fmt.Sprintf("No %s plans. Press f to see others.", planFilters[p.filter].name)
+		return "No plans here any more. Press f to see the others."
 	}
 	return "No plans yet.\n\nPlans are written by agents. Connect an agent to http://" +
 		a.Addr + "/mcp and ask it to plan something. It will appear here."
@@ -90,6 +112,9 @@ func (a *app) isOpen(key string) bool {
 		return true // opening a human check shows all of its steps
 	}
 	kind, id := parseKey(key)
+	if kind == groupKey {
+		return planGroups[id].open
+	}
 	if kind != planKey {
 		return false
 	}
@@ -103,10 +128,55 @@ func (a *app) isOpen(key string) bool {
 
 func (p *plans) rows(a *app) []row {
 	var rows []row
-	for _, plan := range a.data.plans {
-		if !strings.Contains(planFilters[p.filter].statuses, plan.Status) {
+	for i, group := range planGroups {
+		plans := a.grouped(i)
+		if p.only == group.name {
+			return planRows(a, plans)
+		}
+		if len(plans) == 0 || p.only != "" {
 			continue
 		}
+		key := makeKey(groupKey, int64(i))
+		r := row{key: key, branch: true, mark: cyan.Render(middleDot), title: bold.Render(group.name),
+			facts: dots(count(len(plans), "plan"))}
+		if a.isOpen(key) {
+			rows = append(rows, r)
+			for _, r := range planRows(a, plans) {
+				r.depth++ // below the group
+				rows = append(rows, r)
+			}
+			continue
+		}
+		// Say what the rows under it would.
+		needs := 0
+		for _, plan := range plans {
+			needs += plan.NeedsPerson()
+		}
+		r.facts = dots(r.facts, needsYou(needs))
+		if a.Animate && slices.ContainsFunc(plans, a.workingIn) {
+			r.mark = cyan.Render(a.spinner())
+		}
+		rows = append(rows, r)
+	}
+	return rows
+}
+
+// filter shows the next group that has plans, or all of them after the last.
+func (p *plans) filter(a *app) {
+	next := 1 + slices.IndexFunc(planGroups, func(g planGroup) bool { return g.name == p.only })
+	p.only = ""
+	for i := next; i < len(planGroups); i++ {
+		if len(a.grouped(i)) > 0 {
+			p.only = planGroups[i].name
+			return
+		}
+	}
+}
+
+// planRows shows plans and what is open in them.
+func planRows(a *app, plans []*core.Plan) []row {
+	var rows []row
+	for _, plan := range plans {
 		closed, total := plan.Progress()
 		key := makeKey(planKey, plan.ID)
 		mark := glyph(plan.Status)
@@ -467,8 +537,11 @@ func (p *plans) key(a *app, key, selected string) tea.Cmd {
 	case "o":
 		return a.showWindow(selected)
 	case "f":
-		p.filter = (p.filter + 1) % len(planFilters)
-		l.cursor = 0
+		p.filter(a)
+		// Keep the selection if it is still in view, or else start at the top.
+		if !slices.ContainsFunc(p.rows(a), func(r row) bool { return r.key == selected }) {
+			l.rows, l.cursor = nil, 0
+		}
 	case "enter", "space":
 		if l.cursor < len(l.rows) && !l.rows[l.cursor].branch { // nothing to open but its details
 			a.dialog, l.scroll = true, 0
@@ -495,9 +568,9 @@ func (p *plans) key(a *app, key, selected string) tea.Cmd {
 			}
 		}
 	case "E", "C":
-		// Closing everything would hide the selection, so end up on its plan.
+		// Closing the plans would hide the selection, so end up on its plan.
 		for i := l.cursor; key == "C" && i >= 0 && i < len(l.rows); i-- {
-			if l.rows[i].depth == 0 {
+			if l.rows[i].key[0] == planKey || l.rows[i].depth == 0 {
 				l.cursor = i
 				break
 			}
@@ -507,7 +580,18 @@ func (p *plans) key(a *app, key, selected string) tea.Cmd {
 			kind, _ := parseKey(key)
 			return kind == revisionKey || kind == revisionsKey || kind == humanKey
 		})
-		for _, plan := range a.data.plans {
+		var inView []*core.Plan
+		// Only plans in view change. "E" also opens the groups with work left.
+		for i, group := range planGroups {
+			shown := group.name == p.only || p.only == "" && (i != closedGroup || a.isOpen(makeKey(groupKey, int64(i))))
+			if key == "E" && p.only == "" && shown {
+				p.open[makeKey(groupKey, int64(i))] = true
+			}
+			if shown {
+				inView = append(inView, a.grouped(i)...)
+			}
+		}
+		for _, plan := range inView {
 			p.open[makeKey(planKey, plan.ID)] = key == "E"
 			p.open[makeKey(linksKey, plan.ID)] = key == "E"
 			for _, w := range plan.Waves {
@@ -566,6 +650,16 @@ func (a *app) find(key string) (*core.Plan, *core.Story) {
 
 func (p *plans) detail(a *app, key string, d *doc) {
 	kind, id := parseKey(key)
+	if kind == groupKey {
+		d.text(bold, planGroups[id].name)
+		d.text(dim, planGroups[id].about)
+		d.heading("Plans")
+		for _, plan := range a.grouped(int(id)) {
+			closed, total := plan.Progress()
+			d.entry(a.planMark(plan), planName(plan), word(plan.Status), progress(closed, total))
+		}
+		return
+	}
 	if kind == revisionKey {
 		if plan, r := findRevision(a.data.plans, id); plan != nil {
 			p.revisionDetail(a, plan, r, key, d)

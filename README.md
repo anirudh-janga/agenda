@@ -125,6 +125,19 @@ With `tui.animations = false`, work under way shows a still `●`.
 | In the name of a tmux window | `● Inbox 1/2` | Closed tasks and all tasks of the story. Marks do not move here |
 | In the title of the details | `Details 40%` | How far you have scrolled |
 
+## Where plans are
+
+Plans are in four trees. A tree without plans is hidden, and plans move by themselves as their state changes.
+
+| Tree | Holds |
+| --- | --- |
+| Drafts | Plans to review before work starts |
+| Open | Active plans |
+| Paused | Paused plans. Folded at first |
+| Closed | Done and archived plans. Folded at first |
+
+Press `f` to see one of them at a time.
+
 ## What needs you
 
 Plans and waves say `needs you`, and the Plans tab counts everything that does:
@@ -244,9 +257,9 @@ O = "opencode"
 | --- | --- |
 | `1` to `3` | Plans, routines, stats |
 | `↑` `↓` `←` `→` or `hjkl` | Move, close and open |
-| `enter`, `E`, `C` | Open or close one, open all, close all. `enter` shows the details of a row with nothing to open |
+| `enter`, `E`, `C` | Open or close one, open all plans, close all plans. `enter` shows the details of a row with nothing to open |
 | `d` | Open the details of the selected row; `d` or `esc` closes them |
-| `f` | On plans: show open, done, archived or all. |
+| `f` | On plans: show only drafts, open, paused or closed plans, or all |
 | `s` | Start an agent on a story or a task, or on every story that is ready in a wave or plan |
 | `s`, then `c` `y` `X` | On a story or a task: start Claude Code, Antigravity or Codex |
 | `o` | Go to the story's tmux window |
