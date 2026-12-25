@@ -29,7 +29,7 @@ Adding a story to an earlier wave locks the later ones again until it is done.
 
 Look at the open wave in `get_plan`:
 
-- **blocked**: read the reason in `get_story`. If you can remove the obstacle, do it, record what changed with `add_note`, then `release_story`.
+- **blocked**: read the reason in `get_story`. If you can remove the obstacle, do it, record what changed with `add_note`, then `release_story`. Do the same when the person gives you the answer, with their answer in the note.
 - **in_progress** or **verifying** for a long time: check the holder with `list_agents` and send it a message. If it has been gone for a while, claim the story by its ID with `take_over`.
 - **todo**: nobody is working. Claim one or tell the person.
 

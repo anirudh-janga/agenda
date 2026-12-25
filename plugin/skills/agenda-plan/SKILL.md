@@ -41,7 +41,7 @@ A story is one sitting of work for one agent, with one outcome.
 
 Read each story as a stranger who sees only that story and the plan's context. If you would have to ask something, answer it in the text.
 
-Then call `create_plan` once with the whole tree. Leave `activate` out, so it stays a draft, and tell the person it is ready to review. They can activate it in the terminal UI, or you can with `set_plan_status` once they agree. Set `activate` to true only if they asked you to start right away.
+Then call `create_plan` once with the whole tree. Leave `activate` out, so it stays a draft, and tell the person it is ready to review. Activate it with `set_plan_status` once they agree. Set `activate` to true only if they asked you to start right away.
 
 ## Second opinions
 

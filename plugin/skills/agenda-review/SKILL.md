@@ -27,7 +27,7 @@ Only do this when the person asks for it.
 3. Call `finalize_plan` with the number of the latest revision you read. It is refused if a newer one has come in. Give one of:
    - the whole merged plan, with a summary of what you took from which revision, and what you rejected and why
    - the number of a revision to adopt as it is
-4. Tell the person it is ready to activate.
+4. Tell the person it is ready, and activate it with `set_plan_status` once they agree.
 
 The final revision replaces the draft, and its stories get new IDs. If one revision is nearly right, adopt it and then make the small changes with the edit tools. That saves writing out the whole plan again.
 

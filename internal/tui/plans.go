@@ -66,7 +66,7 @@ func newPlans() *plans { return &plans{open: map[string]bool{}} }
 
 func (p *plans) name() string { return "Plans" }
 func (p *plans) hints() string {
-	return "s start  o window  a activate  p pause  u unblock  f show: " + planFilters[p.filter].name
+	return "s start  o window  f show: " + planFilters[p.filter].name
 }
 
 func (p *plans) empty(a *app) string {
@@ -402,7 +402,7 @@ func (a *app) finalForm(id int64) tea.Cmd {
 	case plan == nil:
 		return nil
 	case plan.Final() != nil:
-		return a.say("This plan is final already. Select the plan itself to activate it.")
+		return a.say("This plan is final already. Ask an agent to activate it.")
 	case !r.Changes:
 		return a.say("This revision is only a critique, without a plan to adopt.")
 	}
@@ -411,7 +411,7 @@ func (a *app) finalForm(id int64) tea.Cmd {
 	a.form, cmd = newForm(fmt.Sprintf("Make revision %d of %s final", r.Number, planName(plan)),
 		"It replaces the draft, and the plan takes no more revisions. You can add why.",
 		func(_ []string, why string) tea.Cmd {
-			return a.do(fmt.Sprintf("Revision %d is now the final plan. Press a on the plan to activate it.", r.Number), func() error {
+			return a.do(fmt.Sprintf("Revision %d is now the final plan. Ask an agent to activate it.", r.Number), func() error {
 				_, err := a.Store.FinalizePlan(a.ctx, core.User, plan.ID, core.FinalRevision{Latest: latest, Adopt: r.Number, Summary: why})
 				return err
 			})
@@ -450,32 +450,6 @@ func (p *plans) key(a *app, key, selected string) tea.Cmd {
 		return a.finalForm(id)
 	}
 	switch key {
-	case "a", "p":
-		status := map[string]string{"a": core.PlanActive, "p": core.PlanPaused}[key]
-		if plan, _ := a.find(selected); plan != nil {
-			return a.do(fmt.Sprintf("%s is now %s", planName(plan), status), func() error {
-				_, err := a.Store.SetPlanStatus(a.ctx, core.User, plan.ID, status)
-				return err
-			})
-		}
-	case "u":
-		_, st := a.find(selected)
-		if st == nil || st.Status != core.StoryBlocked {
-			return a.say("Select a blocked story to unblock it.")
-		}
-		var cmd tea.Cmd
-		a.form, cmd = newForm("Unblock "+storyName(st), "Say what changed. Any agent can then claim the story.",
-			func(_ []string, reason string) tea.Cmd {
-				return a.do("Unblocked", func() error {
-					// The reason has to reach whoever claims the story next.
-					if err := a.Store.AddNote(a.ctx, core.User, 0, st.ID, reason); err != nil {
-						return err
-					}
-					_, err := a.Store.ReleaseStory(a.ctx, core.User, st.ID, reason)
-					return err
-				})
-			}).open()
-		return cmd
 	case "v":
 		return a.checkForm(selected)
 	case "L":
@@ -819,7 +793,7 @@ func (p *plans) storyDetail(a *app, st *core.Story, d *doc) {
 	if st.BlockedReason != "" {
 		d.heading("Blocked")
 		d.text(red, st.BlockedReason)
-		d.text(yellow, "Press u to answer.")
+		d.text(yellow, "Give an agent your answer and ask it to unblock the story.")
 	}
 	if st.AgentGone {
 		d.text(yellow, "The window of its agent was closed before the story was finished. Press s to start another agent.")

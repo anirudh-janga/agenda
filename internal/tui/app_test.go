@@ -315,15 +315,18 @@ func TestPlansShowWhatNeedsTheUser(t *testing.T) {
 	h.wellFormed()
 }
 
-func TestPlanActionsAndUnblock(t *testing.T) {
+// Agents activate, pause and unblock, so the UI has no keys for that.
+func TestPlansAreLeftToAgents(t *testing.T) {
 	h := start(t, 120, 30)
 	n := newPlan("Alpha", "one")
 	n.Activate = false
-	h.create(n)
-	h.press("p")
-	h.see("cannot become paused")
-	h.press("a")
-	h.see("Alpha is now active")
+	plan := h.create(n)
+	h.press("a", "p", "u")
+	h.see("draft")
+	h.hide("activate", "pause", "unblock")
+	if _, err := h.Store.SetPlanStatus(t.Context(), "bob", plan.ID, core.PlanActive); err != nil {
+		t.Fatal(err)
+	}
 	b, err := h.Store.ClaimNext(t.Context(), "bob", 0)
 	if err != nil {
 		t.Fatal(err)
@@ -331,18 +334,12 @@ func TestPlanActionsAndUnblock(t *testing.T) {
 	if _, err := h.Store.BlockStory(t.Context(), "bob", b.Story.ID, "Which color?"); err != nil {
 		t.Fatal(err)
 	}
-	h.press("u")
-	h.see("Select a blocked story")
-	h.press("j", "right", "j", "d")
-	h.see("Which color?")
-	h.press("u")
-	h.typeText("Blue")
+	h.refresh()
+	h.press("p", "j", "right", "j", "u", "d")
+	h.see("Which color?", "ask it to unblock the story")
 	h.wellFormed()
-	h.press("ctrl+s")
-	b, err = h.Store.ClaimNext(t.Context(), "carol", 0)
-	if err != nil || len(b.Notes) == 0 || b.Notes[0].Text != "Blue" {
-		t.Fatalf("the answer did not reach the next worker: %+v, %v", b, err)
-	}
+	h.press("d")
+	h.see("blocked")
 }
 
 func TestRoutineActions(t *testing.T) {
@@ -502,9 +499,7 @@ func TestAdoptingARevision(t *testing.T) {
 	}
 	h.refresh()
 	h.see("under review", "3 revisions")
-	h.press("k", "k", "k", "k", "a")
-	h.see("is under review")
-	h.press("right", "j")
+	h.press("k", "k", "k", "k", "right", "j")
 	h.see("Revisions", "1. Wave of Alpha")
 	h.hide("Revision 1")
 	if s := h.screen(); strings.Index(s, "Revisions") > strings.Index(s, "1. Wave of Alpha") {
