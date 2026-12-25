@@ -445,6 +445,9 @@ func (a *app) rebuild() {
 	l := &a.lists[a.tab]
 	key := l.selected()
 	l.rows = a.screens[a.tab].rows(a)
+	if key == "" && a.tab == 0 && len(l.rows) > 1 && l.rows[0].key[0] == groupKey && l.rows[1].depth > 0 {
+		l.cursor = 1 // start on the first plan and not on its group
+	}
 	l.cursor = min(l.cursor, max(0, len(l.rows)-1))
 	for i, r := range l.rows {
 		if r.key == key {
@@ -690,13 +693,13 @@ const helpText = `
 {starts}
    o                 go to the tmux window of a story
    p  x              on routines: pause or resume, run now
-   f                 on plans: choose what to show
+   f                 show only drafts, open, paused or closed plans
 
  Moving
    ↑ ↓  or  j k      move the selection
    → ←  or  l h      open and close
    enter             open or close; show details if there is no more
-   E  C              open or close everything
+   E  C              open or close all plans
    g  G              first and last
    PgUp PgDn         one page
    d                 open the details; d or esc closes them
