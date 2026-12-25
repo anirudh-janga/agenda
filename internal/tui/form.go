@@ -146,21 +146,35 @@ func (f *form) update(msg tea.Msg) (cancelled bool, cmd tea.Cmd) {
 	return false, cmd
 }
 
+// The largest a form gets: lines short enough to read, and a body that scrolls
+// rather than hide the list behind it.
+const formWidth, formBody = 72, 6
+
+// render draws the form at its own size, within width by height.
 func (f *form) render(width, height int) string {
+	width = min(width, formWidth)
+	fixed := 2 + len(f.fields) // with the border
+	if !f.short {
+		fixed += 2 // a blank line and at least one of the body
+	}
 	var lines []string
 	if f.hint != "" {
-		lines = append(lines, dim.Render(oneLine(f.hint)), "")
+		d := doc{width: width - 4}
+		d.text(dim, oneLine(f.hint))
+		if fixed+len(d.lines)+1 > height { // the fields matter more
+			d.lines = []string{dim.Render(oneLine(f.hint))}
+		}
+		lines = append(d.lines, "")
 	}
 	for i, label := range f.labels {
 		f.fields[i].SetWidth(max(1, width-14))
 		lines = append(lines, heading.Render(fit(label, 9))+f.fields[i].View())
 	}
-	if f.short {
-		return panel(f.title, pad(lines), width, height, true)
+	if !f.short {
+		lines = append(lines, "")
+		f.body.SetWidth(max(1, width-4))
+		f.body.SetHeight(max(1, min(formBody, height-2-len(lines))))
+		lines = append(lines, strings.Split(f.body.View(), "\n")...)
 	}
-	lines = append(lines, "")
-	f.body.SetWidth(max(1, width-4))
-	f.body.SetHeight(max(1, height-3-len(lines)))
-	lines = append(lines, strings.Split(f.body.View(), "\n")...)
-	return panel(f.title, pad(lines), width, height, true)
+	return panel(f.title, pad(lines), width, min(height, len(lines)+2), true)
 }

@@ -679,6 +679,12 @@ func TestChoosingTheTmuxSession(t *testing.T) {
 	h.press("down")
 	h.see("Session  plan-1")
 	h.wellFormed()
+	h.see("Plans 3/", "Alpha") // the list stays in view behind the form
+	for _, size := range [][2]int{{200, 60}, {80, 24}, {60, 16}, {45, 12}, {30, 8}, {120, 30}} {
+		h.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+		h.see("Agent ", "Folder ")
+		h.wellFormed()
+	}
 	h.press("ctrl+s")
 	h.see("Started an agent")
 	calls, err := os.ReadFile(filepath.Join(dir, "calls"))

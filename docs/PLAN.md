@@ -207,6 +207,7 @@ they are doing.
 **Goal:** start agents and go to their windows without leaving agenda.
 - Accept: `s` starts agents on the selected plan, wave, story or task
 - Accept: choose one agent, or several that take turns
+- Accept: the form is a small dialog that leaves the list in view, like every form
 - Accept: `o` goes to a story's window, from inside tmux and from outside
 - Post-success: run a wave from the UI
 
