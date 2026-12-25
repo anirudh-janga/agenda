@@ -465,7 +465,7 @@ func (a *app) rebuild() {
 	l.scroll = max(0, min(l.scroll, len(l.detailed)-(height-2)))
 }
 
-// dialogSize is the largest the details may be. It leaves some of the list in
+// dialogSize is the largest a dialog may be. It leaves some of the list in
 // view where there is room, and keeps lines short enough to read.
 func (a *app) dialogSize() (width, height int) {
 	width, height = a.width, a.bodyHeight()
@@ -498,9 +498,7 @@ func (a *app) render() string {
 		return a.wait("Loading…")
 	}
 	body := a.body()
-	if a.form != nil {
-		body = a.form.render(a.width, a.bodyHeight())
-	} else if a.help {
+	if a.help {
 		body = panel("Help", strings.Split(helpText, "\n"), a.width, a.bodyHeight(), true)
 	}
 	return a.header() + "\n" + body + "\n" + a.footer()
@@ -575,13 +573,30 @@ func (a *app) footer() string {
 	return spread(dim.Render(" "+hints), dim.Render("d details  ? help  q quit "), a.width)
 }
 
+// body is the list, with the open dialog on top. A form hides the details.
 func (a *app) body() string {
+	width, tallest := a.dialogSize()
+	if a.form != nil {
+		return overlay(a.list(false), a.form.render(width, tallest))
+	}
+	if !a.dialog {
+		return a.list(true)
+	}
+	l := &a.lists[a.tab]
+	title := "Details"
+	if hidden := len(l.detailed) - (tallest - 2); hidden > 0 {
+		title += fmt.Sprintf(" %d%%", l.scroll*100/hidden)
+	}
+	return overlay(a.list(false), panel(title, pad(l.detailed[l.scroll:]), width, min(tallest, len(l.detailed)+2), true))
+}
+
+func (a *app) list(focused bool) string {
 	l := &a.lists[a.tab]
 	height := a.bodyHeight()
 	if len(l.rows) == 0 {
 		d := doc{width: a.width - 4}
 		d.text(plain, a.screens[a.tab].empty(a))
-		return panel(a.screens[a.tab].name(), pad(d.lines), a.width, height, true)
+		return panel(a.screens[a.tab].name(), pad(d.lines), a.width, height, focused)
 	}
 
 	tree := slices.ContainsFunc(l.rows, func(r row) bool { return r.branch })
@@ -590,16 +605,7 @@ func (a *app) body() string {
 		lines = append(lines, a.lines(l.rows[i], i == l.cursor, tree, a.width-2)...)
 	}
 	listTitle := fmt.Sprintf("%s %d/%d", a.screens[a.tab].name(), l.cursor+1, len(l.rows))
-	list := panel(listTitle, lines, a.width, height, !a.dialog)
-	if !a.dialog {
-		return list
-	}
-	width, tallest := a.dialogSize()
-	title := "Details"
-	if hidden := len(l.detailed) - (tallest - 2); hidden > 0 {
-		title += fmt.Sprintf(" %d%%", l.scroll*100/hidden)
-	}
-	return overlay(list, panel(title, pad(l.detailed[l.scroll:]), width, min(tallest, len(l.detailed)+2), true))
+	return panel(listTitle, lines, a.width, height, focused)
 }
 
 func (a *app) lines(r row, selected, tree bool, width int) []string {
