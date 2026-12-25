@@ -63,7 +63,6 @@ func TestInvalidConfigNamesTheSetting(t *testing.T) {
 		"[tui]\ntheme = \"beige\"":           "tui.theme",
 		"[launch]\nmax = 0":                  "launch.max",
 		"[launch.agents]\nx = [\"x\"]":       "launch.agents.x",
-		"[launch.keys]\ns = \"claude\"":      "launch.keys",
 		"[launch.keys]\nf5 = \"claude\"":     "launch.keys",
 	} {
 		_, err := Load(write(t, body))

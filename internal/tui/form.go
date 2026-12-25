@@ -17,10 +17,13 @@ type form struct {
 	fields []textinput.Model
 	// choices are what up and down go through in a field, by its index.
 	choices map[int][]string
-	body    textarea.Model
-	short   bool // there are only fields, no body
-	focus   int  // index into fields, or len(fields) for the body
-	submit  func(fields []string, body string) tea.Cmd
+	// keys fill in the first field and submit, by the key. That field then
+	// takes no other typing.
+	keys   map[string]string
+	body   textarea.Model
+	short  bool // there are only fields, no body
+	focus  int  // index into fields, or len(fields) for the body
+	submit func(fields []string, body string) tea.Cmd
 	// sending is set while a submission is under way. The form stays open
 	// until it succeeds, so a refusal never loses what was typed.
 	sending bool
@@ -123,6 +126,13 @@ func (f *form) update(msg tea.Msg) (cancelled bool, cmd tea.Cmd) {
 				values = append(values, in.Value())
 			}
 			return false, f.submit(values, f.body.Value())
+		case f.focus == 0 && len(f.keys) > 0 && k.Text != "":
+			value := f.keys[k.Text]
+			if value == "" {
+				return false, nil
+			}
+			f.fields[0].SetValue(value)
+			return f.update(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 		case (key == "up" || key == "down") && len(f.choices[f.focus]) > 0:
 			step := 1
 			if key == "up" {

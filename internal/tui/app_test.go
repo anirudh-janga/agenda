@@ -713,34 +713,36 @@ func TestKeysThatStartOneAgent(t *testing.T) {
 		Agents: map[string][]string{"one": {"true", "{prompt}"}, "two": {"true", "{prompt}"}, "gone": {"no-such-program", "{prompt}"}},
 		Keys:   map[string]string{"t": "two", "w": "gone", "y": "", "A": "one"}})
 	plan := h.create(newPlan("Alpha", "first", "second"))
-	h.refresh()
-	h.see("t two  A one  o window")
-	h.hide("w gone") // not installed
 	h.press("?")
-	h.see("A  X  c  t  w     start at once: one, codex, claude, two, gone")
+	h.see("on a story or task: A one, X codex, c claude, t two, w gone")
 	h.hide("agy", "opencode", "{starts}")
 	h.wellFormed()
 
-	// The first start has to ask for the folder.
+	// The keys do nothing in the list, and the first start needs a folder.
 	h.press("x", "j", "right", "j", "t")
-	h.see("Start ALP-1 first", "Agent    two", "Folder")
+	h.hide("Start ALP-1", "t two")
+	h.press("s")
+	h.see("Start ALP-1 first", "Start now: ", "A one, t two. Up and down")
+	h.hide("w gone") // not installed
+	h.wellFormed()
+	h.press("z", "w")
+	h.see("Agent    one")
+	h.press("t")
+	h.see("say which folder", "Agent    two") // still open
+	h.press("tab", "t")
+	h.see("Folder   t") // only the agent has keys
 	h.press("esc")
 	if err := h.Store.SetPlanFolder(t.Context(), plan.ID, dir); err != nil {
 		t.Fatal(err)
 	}
 	h.refresh()
-	h.press("y")
+	h.press("s", "t")
+	h.see("Started an agent", "two-1")
 	h.hide("Start ALP-1")
-	h.press("w")
-	h.see("gone is not installed")
-	h.press("t")
-	h.see("Started two on ALP-1 first", "two-1")
-	h.press("t")
-	h.see("already has a window")
 
-	// Several windows at once are worth a question.
-	h.press("k", "t")
-	h.see("Start ALP Alpha", "Agent    two")
+	// Several agents can share a plan, so there the names are typed.
+	h.press("k", "k", "s", "t")
+	h.see("Start ALP Alpha", "Agent    onet")
 }
 
 func TestStats(t *testing.T) {

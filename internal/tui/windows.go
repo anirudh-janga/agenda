@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"cmp"
 	"errors"
 	"fmt"
 	"maps"
@@ -53,10 +52,8 @@ func limitedFact(a *app, until time.Time) string {
 var kinds = map[byte]launch.Kind{planKey: launch.Plan, waveKey: launch.Wave, storyKey: launch.Story, taskKey: launch.Task}
 
 // startForm asks how to start agents on the selected row: on a story, on one
-// task, or on every story that is ready in a wave or plan. With an agent named,
-// it starts that one on a story or task without asking, if the plan has a
-// folder.
-func (a *app) startForm(selected, with string) tea.Cmd {
+// task, or on every story that is ready in a wave or plan.
+func (a *app) startForm(selected string) tea.Cmd {
 	kind, id := parseKey(selected)
 	if kind == revisionKey {
 		return a.say("Agents work on the final plan. Press a to make this revision final.")
@@ -75,21 +72,6 @@ func (a *app) startForm(selected, with string) tea.Cmd {
 	if err != nil {
 		return a.do("", func() error { return err })
 	}
-	const here = "this one"
-	inTmux, own := launch.InTmux(), launch.SessionName(plan.ID)
-	start := func(notice string, agents []string, folder, extra, session string) tea.Cmd {
-		return a.do(notice, func() error {
-			if session != here && session != own {
-				return fmt.Errorf("the session is %q or %q, not %q", here, own, session)
-			}
-			_, err := a.Launch.Start(a.ctx, launch.Request{Actor: core.User, Targets: targets,
-				Agents: agents, Folder: folder, Extra: extra, OwnSession: session == own})
-			return err
-		})
-	}
-	if with != "" && st != nil && plan.Folder != "" {
-		return start(fmt.Sprintf("Started %s on %s", with, storyName(st)), []string{with}, "", "", here)
-	}
 	title := "Start " + planName(plan)
 	switch {
 	case kind == taskKey:
@@ -97,23 +79,38 @@ func (a *app) startForm(selected, with string) tea.Cmd {
 	case st != nil:
 		title = "Start " + storyName(st)
 	}
-	var names []string
+	var names, starts []string
+	keys := map[string]string{} // of the agents that are installed
 	for _, agent := range a.Launch.Agents() {
-		if agent.Found {
-			names = append(names, agent.Name)
+		if !agent.Found {
+			continue
+		}
+		names = append(names, agent.Name)
+		for _, key := range slices.Sorted(maps.Keys(a.Launch.Keys)) {
+			if a.Launch.Keys[key] == agent.Name {
+				keys[key] = agent.Name
+				starts = append(starts, key+" "+agent.Name)
+			}
 		}
 	}
 	hint := "None of the agents is installed. See [launch.agents] in the config file."
-	agent := cmp.Or(with, a.Launch.Default)
+	agent := a.Launch.Default
 	if len(names) > 0 {
 		hint = "Up and down choose the agent: " + strings.Join(names, ", ")
-		if with == "" && !slices.Contains(names, agent) {
+		if !slices.Contains(names, agent) {
 			agent = names[0]
 		}
+	}
+	// Several agents can share a plan or a wave, so their names are typed there.
+	single := kind == storyKey || kind == taskKey
+	if single && len(keys) > 0 {
+		hint = "Start now: " + strings.Join(starts, ", ") + ". Up and down also choose."
 	}
 	if len(targets) > 1 {
 		hint = fmt.Sprintf("Opens %d windows; agents separated by commas take turns. %s", len(targets), hint)
 	}
+	const here = "this one"
+	inTmux, own := launch.InTmux(), launch.SessionName(plan.ID)
 	f := newForm(title, hint,
 		func(fields []string, extra string) tea.Cmd {
 			notice := "Started an agent in a new window"
@@ -124,44 +121,26 @@ func (a *app) startForm(selected, with string) tea.Cmd {
 			if inTmux {
 				session = strings.TrimSpace(fields[2])
 			}
-			return start(notice, strings.Split(fields[0], ","), strings.TrimSpace(fields[1]), extra, session)
+			return a.do(notice, func() error {
+				if session != here && session != own {
+					return fmt.Errorf("the session is %q or %q, not %q", here, own, session)
+				}
+				_, err := a.Launch.Start(a.ctx, launch.Request{Actor: core.User, Targets: targets,
+					Agents: strings.Split(fields[0], ","), Folder: strings.TrimSpace(fields[1]), Extra: extra,
+					OwnSession: session == own})
+				return err
+			})
 		}).choice("Agent", agent, names).field("Folder", plan.Folder)
 	if inTmux { // elsewhere there is only the plan's session
 		f.choice("Session", here, []string{here, own})
+	}
+	if single {
+		f.keys = keys
 	}
 	var cmd tea.Cmd
 	a.form, cmd = f.openAt(0)
 	a.form.body.Placeholder = "Anything else the agent should know"
 	return cmd
-}
-
-// startHints lists the keys that start one agent, for the agents that are
-// installed. It looks for them on disk, so it does not belong in the update
-// loop.
-func startHints(l *launch.Launcher) string {
-	if l == nil {
-		return ""
-	}
-	found := map[string]bool{}
-	for _, agent := range l.Agents() {
-		found[agent.Name] = agent.Found
-	}
-	upper := func(key string) int { // capitals go last
-		if key != strings.ToLower(key) {
-			return 1
-		}
-		return 0
-	}
-	keys := slices.SortedFunc(maps.Keys(l.Keys), func(x, y string) int {
-		return cmp.Or(upper(x)-upper(y), cmp.Compare(x, y))
-	})
-	var hints strings.Builder
-	for _, key := range keys {
-		if name := l.Keys[key]; found[name] {
-			hints.WriteString(key + " " + name + "  ")
-		}
-	}
-	return hints.String()
 }
 
 // attachMsg asks to hand the terminal to a command until it ends.

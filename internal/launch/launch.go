@@ -31,7 +31,7 @@ var builtin = map[string][]string{
 	"codex":  {"codex", promptArg},
 }
 
-// builtinKeys start an agent from the UI with one key. Those of agents that do
+// builtinKeys start an agent from the UI's start dialog with one key. Those of agents that do
 // not exist are left out.
 var builtinKeys = map[string]string{"c": "claude", "y": "agy", "X": "codex", "O": "opencode"}
 
@@ -45,7 +45,7 @@ type Launcher struct {
 	now     func() time.Time
 	looks   map[int64]look // by window; only Sync uses it
 	Default string         // the agent to use when none is named
-	// Keys are the UI's keys that start one certain agent, and its name.
+	// Keys start one certain agent in the UI's start dialog, by its name.
 	Keys map[string]string
 }
 

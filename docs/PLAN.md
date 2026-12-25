@@ -208,7 +208,7 @@ they are doing.
 - Accept: `s` starts agents on the selected plan, wave, story or task
 - Accept: choose one agent, or several that take turns
 - Accept: the form is a small dialog that leaves the list in view, like every form
-- Accept: one key starts a certain agent on a story or task at once; the keys can be changed, and the footer shows those of installed agents
+- Accept: in the form on a story or task, one key starts a certain agent; the keys can be changed
 - Accept: `o` goes to a story's window, from inside tmux and from outside
 - Post-success: run a wave from the UI
 
