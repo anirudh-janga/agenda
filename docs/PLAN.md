@@ -209,7 +209,8 @@ they are doing.
 - Accept: choose one agent, or several that take turns
 - Accept: the form is a small dialog that leaves the list in view, like every form
 - Accept: in the form on a story or task, one key starts a certain agent; the keys can be changed
-- Accept: `o` goes to a story's window, from inside tmux and from outside
+- Accept: `o` goes to a story's window, from inside tmux and from outside; the footer
+  shows it only when the selected story has one
 - Post-success: run a wave from the UI
 
 ### 6.3 Get past usage limits

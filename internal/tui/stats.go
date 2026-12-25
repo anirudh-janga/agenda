@@ -46,7 +46,7 @@ var (
 type stats struct{}
 
 func (stats) name() string                     { return "Stats" }
-func (stats) hints() string                    { return "" }
+func (stats) hints(*app) string                { return "" }
 func (stats) empty(*app) string                { return "" } // it always has rows
 func (stats) key(*app, string, string) tea.Cmd { return nil }
 
