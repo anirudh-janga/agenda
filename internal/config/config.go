@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/BurntSushi/toml"
 )
@@ -54,7 +55,13 @@ type Launch struct {
 	Resume bool `toml:"resume"`
 	// Agents adds to or replaces the built-in commands.
 	Agents map[string][]string `toml:"agents"`
+	// Keys adds to or replaces the UI's keys that start one certain agent. A key
+	// without an agent does nothing.
+	Keys map[string]string `toml:"keys"`
 }
+
+// takenKeys are what the UI's plans screen already uses, besides named keys.
+const takenKeys = "?dqkjhlgGECfapuvLRxso123456789"
 
 // Duration is a time.Duration written as "1s" or "500ms".
 type Duration time.Duration
@@ -112,6 +119,14 @@ resume = true
 # [launch.agents]
 # claude = ["claude", "--permission-mode", "acceptEdits", "{prompt}"]
 # opencode = ["opencode", "--prompt", "{prompt}"]
+
+# Keys that start one certain agent on the selected story or task in the UI.
+# Add your own, or set one to "" to turn it off.
+# [launch.keys]
+# c = "claude"
+# y = "agy"
+# X = "codex"
+# O = "opencode"  # once it is among the agents
 `
 
 func defaults() Config {
@@ -188,6 +203,14 @@ func (c Config) validate() error {
 	for name, command := range c.Launch.Agents {
 		if len(command) == 0 || !slices.Contains(command, "{prompt}") {
 			return fmt.Errorf(`launch.agents.%s: the command needs a "{prompt}" argument`, name)
+		}
+	}
+	for key := range c.Launch.Keys {
+		if r := []rune(key); len(r) != 1 || !unicode.IsGraphic(r[0]) || unicode.IsSpace(r[0]) {
+			return fmt.Errorf("launch.keys: %q is not a single character", key)
+		}
+		if strings.Contains(takenKeys, key) {
+			return fmt.Errorf("launch.keys: %q already does something else in the UI", key)
 		}
 	}
 	if t := c.TUI.Theme; t != "auto" && t != "light" && t != "dark" {

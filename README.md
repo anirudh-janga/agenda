@@ -192,6 +192,8 @@ Or press `s` in the UI on a plan, wave, story or task, and choose the agent with
 | --- | --- |
 | ![Starting agents](docs/screenshots/start.png) | ![Stories with open windows](docs/screenshots/windows.png) |
 
+To skip the dialog, select a story or a task and press the key of an agent: `c` for Claude Code, `y` for Antigravity or `X` for Codex. On a plan or a wave, or while the plan has no folder yet, the dialog still opens, with that agent filled in. [Change the keys](#change-how-agents-start) as you like.
+
 - A plan or a wave gets one agent per story, for the stories that are ready now. Start it again when the next wave opens. `launch.max` limits how many run at once.
 - An agent started on a task claims the story, does only that task, and releases the story. Close its window before you start another agent on the same story.
 - When agenda runs in tmux, agents open in new windows of the same session. To use a session of the plan's own instead, such as `plan-3` for plan 3, choose it under Session in the UI or pass `-own-session`. Outside tmux, each plan always gets its own session.
@@ -226,6 +228,16 @@ claude = ["claude", "--permission-mode", "acceptEdits", "{prompt}"]
 opencode = ["opencode", "--prompt", "{prompt}"]
 ```
 
+`[launch.keys]` sets the keys that start one certain agent. Yours come on top of these, and `""` turns one off. `O` works once you have added OpenCode as above.
+
+```toml
+[launch.keys]
+c = "claude"
+y = "agy"
+X = "codex"
+O = "opencode"
+```
+
 ## The terminal UI
 
 | Key | Does |
@@ -236,6 +248,7 @@ opencode = ["opencode", "--prompt", "{prompt}"]
 | `d` | Open the details of the selected row; `d` or `esc` closes them |
 | `f` | On plans: show open, done, archived or all. |
 | `s` | Start an agent on a story or a task, or on every story that is ready in a wave or plan |
+| `c` `y` `X` | Start Claude Code, Antigravity or Codex on a story or a task at once |
 | `o` | Go to the story's tmux window |
 | `a` `p` `u` | On plans: activate, pause, unblock a story. `a` on a revision makes it final |
 | `v` | Record the result of a human check |

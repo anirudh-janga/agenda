@@ -31,6 +31,10 @@ var builtin = map[string][]string{
 	"codex":  {"codex", promptArg},
 }
 
+// builtinKeys start an agent from the UI with one key. Those of agents that do
+// not exist are left out.
+var builtinKeys = map[string]string{"c": "claude", "y": "agy", "X": "codex", "O": "opencode"}
+
 // Launcher opens and tends windows.
 type Launcher struct {
 	store   *core.Store
@@ -41,13 +45,19 @@ type Launcher struct {
 	now     func() time.Time
 	looks   map[int64]look // by window; only Sync uses it
 	Default string         // the agent to use when none is named
+	// Keys are the UI's keys that start one certain agent, and its name.
+	Keys map[string]string
 }
 
 // New applies the user's settings on top of the built-in agents.
 func New(store *core.Store, c config.Launch) *Launcher {
 	agents := maps.Clone(builtin)
 	maps.Copy(agents, c.Agents)
-	return &Launcher{store: store, tmux: tmux(c.Tmux), agents: agents, max: c.Max, Default: c.Agent,
+	keys := maps.Clone(builtinKeys)
+	maps.DeleteFunc(keys, func(_, name string) bool { return agents[name] == nil })
+	maps.Copy(keys, c.Keys)
+	maps.DeleteFunc(keys, func(_, name string) bool { return name == "" })
+	return &Launcher{store: store, tmux: tmux(c.Tmux), agents: agents, max: c.Max, Default: c.Agent, Keys: keys,
 		resume: c.Resume, now: time.Now, looks: map[int64]look{}}
 }
 
