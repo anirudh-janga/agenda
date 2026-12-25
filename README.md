@@ -129,8 +129,8 @@ With `tui.animations = false`, work under way shows a still `●`.
 
 Plans and waves say `needs you`, and the Plans tab counts everything that does:
 
-- a draft to review and activate
-- a blocked story: press `u` on it to answer. The agent gets your answer, and so does whoever claims the story next
+- a draft to review: tell an agent to activate it when you are happy with it
+- a blocked story: read the question in its details with `d`, and give an agent your answer: "Unblock MTP-3, the color is blue"
 - a story whose agent is gone, because its window was closed: press `s` to start another
 - a [human check](#check-a-wave-yourself) that is ready
 
@@ -149,7 +149,7 @@ Or adopt one as it is: in the UI, open the plan and then Revisions, select one a
 To read a revision, press `enter` on it. It opens into its critique, waves and stories, and `enter` on a story shows all of it.
 
 - While a plan is under review, the draft cannot be edited or activated.
-- The final revision replaces the draft and freezes the plan: it takes no more revisions, and later edits change the final version. Then press `a` on the plan to activate it.
+- The final revision replaces the draft and freezes the plan: it takes no more revisions, and later edits change the final version. Then ask an agent to activate it.
 - An agent has to have read the latest revision before it can finalize, so a late critique is not missed.
 - If an agent has already written a version as a separate draft, ask for it to be added: "Make plan 4 a revision of plan 3." The separate draft is archived.
 
@@ -250,7 +250,7 @@ O = "opencode"
 | `s` | Start an agent on a story or a task, or on every story that is ready in a wave or plan |
 | `s`, then `c` `y` `X` | On a story or a task: start Claude Code, Antigravity or Codex |
 | `o` | Go to the story's tmux window |
-| `a` `p` `u` | On plans: activate, pause, unblock a story. `a` on a revision makes it final |
+| `a` | On a revision: make it final |
 | `v` | Record the result of a human check |
 | `L` `R` `x` | On plans: add a link, set the repository, remove the selected link |
 | `p` `x` | On routines: pause or resume, run now |

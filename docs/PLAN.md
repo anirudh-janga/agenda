@@ -141,7 +141,7 @@ agenda has the address serves; a UI that finds it taken waits to take over.
   for agents, through the tools
 - Accept: what needs you is counted on Plans
 - Accept: Stats lists agents with last-seen time and how many stories they hold
-- Accept: activate or pause a plan from the tree
+- Accept: activating, pausing and unblocking are left to agents, without keys in the UI
 - Post-success: send and ack over MCP, see the counts change
 
 ## Wave 4: Routines
