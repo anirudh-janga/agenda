@@ -127,7 +127,9 @@ With `tui.animations = false`, work under way shows a still `●`.
 
 ## Where plans are
 
-Plans are in four trees. A tree without plans is hidden, and plans move by themselves as their state changes.
+The UI starts in zen mode, which shows only active plans. The footer says how many drafts are hidden, as they wait for your review. Press `z` to turn zen mode off and see all plans, and again to turn it back on.
+
+With zen mode off, plans are in four trees. A tree without plans is hidden, and plans move by themselves as their state changes.
 
 | Tree | Holds |
 | --- | --- |
@@ -135,8 +137,6 @@ Plans are in four trees. A tree without plans is hidden, and plans move by thems
 | Open | Active plans |
 | Paused | Paused plans. Folded at first |
 | Closed | Done and archived plans. Folded at first |
-
-Press `f` to see one of them at a time.
 
 ## What needs you
 
@@ -267,7 +267,7 @@ If your config file is from a version that had built-in agents, it may lack thes
 | `↑` `↓` `←` `→` or `hjkl` | Move, close and open |
 | `enter`, `E`, `C` | Open or close one, open all plans, close all plans. `enter` shows the details of a row with nothing to open |
 | `d` | Open the details of the selected row; `d` or `esc` closes them |
-| `f` | On plans: show only drafts, open, paused or closed plans, or all |
+| `z` | On plans: turn zen mode off to see all plans, or on to see only active ones |
 | `s` | Start an agent on a story or a task, or on every story that is ready in a wave or plan |
 | `s`, then `c` `y` `X` `O` | On a story or a task: start Claude Code, Antigravity, Codex or OpenCode, unless you change `[launch.keys]` |
 | `o` | Go to the story's tmux window |

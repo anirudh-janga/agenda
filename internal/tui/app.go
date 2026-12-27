@@ -393,7 +393,7 @@ func (a *app) key(k string) tea.Cmd {
 	l := &a.lists[a.tab]
 	if a.dialog {
 		switch k {
-		case "enter", "space", "left", "right", "h", "l", "E", "C", "f":
+		case "enter", "space", "left", "right", "h", "l", "E", "C", "z":
 			return nil // these change the list, which is out of reach
 		}
 	}
@@ -693,7 +693,7 @@ const helpText = `
 {starts}
    o                 go to the tmux window of a story
    p  x              on routines: pause or resume, run now
-   f                 show only drafts, open, paused or closed plans
+   z                 zen mode: show only active plans, or all of them
 
  Moving
    ↑ ↓  or  j k      move the selection
