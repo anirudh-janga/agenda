@@ -26,7 +26,16 @@ type harness struct {
 	*app
 }
 
+// start opens the UI with zen mode off, so that every plan is in view.
 func start(t *testing.T, width, height int) harness {
+	t.Helper()
+	h := startZen(t, width, height)
+	h.screens[0].(*plans).all = true
+	return h
+}
+
+// startZen opens the UI the way a person finds it.
+func startZen(t *testing.T, width, height int) harness {
 	t.Helper()
 	store, err := core.Open(t.Context(), filepath.Join(t.TempDir(), "agenda.db"))
 	if err != nil {
@@ -292,26 +301,6 @@ func TestPlansAreGroupedByStatus(t *testing.T) {
 	h.press("left")
 	h.hide("Shelved")
 
-	// One group at a time, without its heading.
-	h.see("f filter: all")
-	h.press("f")
-	h.see("f filter: drafts", "Drafted", "Plans 1/")
-	h.hide("Opened", "Paused ·", "1 plan")
-	h.press("f")
-	h.see("f filter: open", "Opened")
-	h.hide("Drafted")
-	h.press("f", "f")
-	h.see("f filter: closed", "Shelved", "Finished", "Plans 1/2")
-	h.wellFormed()
-	h.press("j", "right", "C")
-	h.see("Plans 2/2")
-	h.press("f")
-	h.see("f filter: all", "Opened", "Plans 2/") // Closed is still folded
-	h.press("j", "j", "j", "f", "f")
-	h.see("f filter: open", "1. Wave of Opened")
-	h.press("f", "f", "f")
-	h.see("f filter: all")
-
 	h.press("E") // everything with work left
 	h.see("Resting", "task of three")
 	h.hide("Shelved")
@@ -324,17 +313,62 @@ func TestPlansAreGroupedByStatus(t *testing.T) {
 	if got, want := h.lists[0].selected(), makeKey(planKey, open.ID); got != want {
 		t.Fatalf("selected %s, not %s", got, want)
 	}
-	h.press("f", "f")
-	if got, want := h.lists[0].selected(), makeKey(planKey, open.ID); got != want {
-		t.Errorf("filtering moved the selection from %s to %s", want, got)
-	}
 	set(open, core.PlanArchived)
-	h.see("No plans here any more")
-	h.wellFormed()
-	h.press("f", "f", "f")
 	h.see("Closed · 3 plans")
 	h.hide("Open ·", "Opened")
 	h.wellFormed()
+}
+
+func TestZenModeShowsOnlyActivePlans(t *testing.T) {
+	h := startZen(t, 100, 40)
+	h.see("No plans yet", "z zen: on")
+	h.hide("hidden")
+	active := h.create(newPlan("Opened", "one"))
+	n := newPlan("Drafted", "two")
+	n.Activate = false
+	h.create(n)
+	set := func(p *core.Plan, status string) {
+		t.Helper()
+		if _, err := h.Store.SetPlanStatus(t.Context(), "bob", p.ID, status); err != nil {
+			t.Fatal(err)
+		}
+		h.refresh()
+	}
+	set(h.create(newPlan("Resting", "three")), core.PlanPaused)
+	set(h.create(newPlan("Shelved", "four")), core.PlanArchived)
+	h.see("z zen: on (1 draft hidden)", "Opened", "Plans 1/2") // the plan and its wave
+	h.hide("Open ·", "Drafted", "Resting", "Shelved")
+	h.wellFormed()
+
+	// Only what is in view opens.
+	h.press("E")
+	h.see("task of one")
+	h.press("z")
+	h.see("z zen: off", "Drafts · 1 plan", "Open · 1 plan", "Paused · 1 plan", "Closed · 1 plan", "task of one")
+	h.hide("task of two", "hidden")
+	key := makeKey(planKey, active.ID)
+	if got := h.lists[0].selected(); got != key {
+		t.Errorf("turning zen off moved the selection from %s to %s", key, got)
+	}
+	h.press("z")
+	if got := h.lists[0].selected(); got != key {
+		t.Errorf("turning zen on moved the selection from %s to %s", key, got)
+	}
+
+	// A selection that zen hides moves to the first plan.
+	h.press("z", "G", "z")
+	if got := h.lists[0].selected(); got != key {
+		t.Errorf("selected %s, not %s", got, key)
+	}
+	h.press("d", "z") // the list is out of reach
+	h.press("d")
+	h.see("z zen: on")
+
+	set(active, core.PlanArchived)
+	h.see("No active plans. Press z to turn zen mode off and see 4 other plans.")
+	h.wellFormed()
+	h.press("z")
+	h.see("Drafted", "Closed · 2 plans")
 }
 
 func TestFoldedGroupsSayWhatIsInThem(t *testing.T) {
@@ -843,7 +877,7 @@ func TestKeysThatStartOneAgent(t *testing.T) {
 	h.see("Started an agent", "two-1")
 	h.hide("Start ALP-1")
 	h.press("d", "d")
-	h.see("s start  o window  f filter: all")
+	h.see("s start  o window  z zen: off")
 	h.press("j")
 	h.hide("o window") // the other story has none
 	h.press("k")

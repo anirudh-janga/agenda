@@ -128,8 +128,8 @@ agenda has the address serves; a UI that finds it taken waits to take over.
 **Goal:** see any plan and open it down to a single task.
 - Accept: plan → wave → story → task, expand and collapse, with progress
 - Accept: plans are in four trees: Drafts, Open, Paused, and Closed for done and
-  archived ones. Empty ones are hidden; Paused and Closed start folded; `f` shows one tree
-  at a time
+  archived ones. Empty ones are hidden; Paused and Closed start folded
+- Accept: zen mode, on at the start, shows only active plans; `z` turns it off and on
 - Accept: `d` opens a dialog with goal, criteria, checks, evidence and activity
 - Accept: every row, on all screens, shows its state separated by dots: next to the
   title when it is one word, under it when there is more

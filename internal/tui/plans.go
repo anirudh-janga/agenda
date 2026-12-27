@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"cmp"
 	"fmt"
 	"maps"
 	"slices"
@@ -61,8 +60,12 @@ type planGroup struct {
 	open     bool // unless the user closes it
 }
 
-// closedGroup is the index of the group for plans that need no more work.
-const closedGroup = 3
+// Indexes in planGroups.
+const (
+	draftGroup  = 0
+	activeGroup = 1 // all that zen mode shows
+	closedGroup = 3 // plans that need no more work
+)
 
 // grouped returns the plans in the group with this index.
 func (a *app) grouped(group int) []*core.Plan {
@@ -77,8 +80,9 @@ func (a *app) grouped(group int) []*core.Plan {
 
 // plans is the tree of plan, wave, story and task.
 type plans struct {
-	// only is the name of the one group to show, or "" for all.
-	only string
+	// all shows every group. Otherwise zen mode is on: only active plans show,
+	// without their group.
+	all bool
 	// open holds what the user opened or closed. Anything else has its default:
 	// active plans and some groups are open, and the rest is closed.
 	open map[string]bool
@@ -92,12 +96,19 @@ func (p *plans) hints(a *app) string {
 	if _, st := a.find(a.lists[a.tab].selected()); st != nil && a.window(st.ID) != nil {
 		window = "o window  "
 	}
-	return "s start  " + window + "f filter: " + strings.ToLower(cmp.Or(p.only, "all"))
+	zen := "off"
+	if !p.all {
+		zen = "on"
+		if n := len(a.grouped(draftGroup)); n > 0 { // they wait for a review
+			zen += " (" + count(n, "draft") + " hidden)"
+		}
+	}
+	return "s start  " + window + "z zen: " + zen
 }
 
 func (p *plans) empty(a *app) string {
 	if len(a.data.plans) > 0 {
-		return "No plans here any more. Press f to see the others."
+		return "No active plans. Press z to turn zen mode off and see " + count(len(a.data.plans), "other plan") + "."
 	}
 	return "No plans yet.\n\nPlans are written by agents. Connect an agent to http://" +
 		a.Addr + "/mcp and ask it to plan something. It will appear here."
@@ -127,13 +138,13 @@ func (a *app) isOpen(key string) bool {
 }
 
 func (p *plans) rows(a *app) []row {
+	if !p.all {
+		return planRows(a, a.grouped(activeGroup))
+	}
 	var rows []row
 	for i, group := range planGroups {
 		plans := a.grouped(i)
-		if p.only == group.name {
-			return planRows(a, plans)
-		}
-		if len(plans) == 0 || p.only != "" {
+		if len(plans) == 0 {
 			continue
 		}
 		key := makeKey(groupKey, int64(i))
@@ -159,18 +170,6 @@ func (p *plans) rows(a *app) []row {
 		rows = append(rows, r)
 	}
 	return rows
-}
-
-// filter shows the next group that has plans, or all of them after the last.
-func (p *plans) filter(a *app) {
-	next := 1 + slices.IndexFunc(planGroups, func(g planGroup) bool { return g.name == p.only })
-	p.only = ""
-	for i := next; i < len(planGroups); i++ {
-		if len(a.grouped(i)) > 0 {
-			p.only = planGroups[i].name
-			return
-		}
-	}
 }
 
 // planRows shows plans and what is open in them.
@@ -536,8 +535,8 @@ func (p *plans) key(a *app, key, selected string) tea.Cmd {
 		return a.startForm(selected)
 	case "o":
 		return a.showWindow(selected)
-	case "f":
-		p.filter(a)
+	case "z":
+		p.all = !p.all
 		// Keep the selection if it is still in view, or else start at the top.
 		if !slices.ContainsFunc(p.rows(a), func(r row) bool { return r.key == selected }) {
 			l.rows, l.cursor = nil, 0
@@ -582,9 +581,9 @@ func (p *plans) key(a *app, key, selected string) tea.Cmd {
 		})
 		var inView []*core.Plan
 		// Only plans in view change. "E" also opens the groups with work left.
-		for i, group := range planGroups {
-			shown := group.name == p.only || p.only == "" && (i != closedGroup || a.isOpen(makeKey(groupKey, int64(i))))
-			if key == "E" && p.only == "" && shown {
+		for i := range planGroups {
+			shown := i == activeGroup || p.all && (i != closedGroup || a.isOpen(makeKey(groupKey, int64(i))))
+			if key == "E" && p.all && shown {
 				p.open[makeKey(groupKey, int64(i))] = true
 			}
 			if shown {
