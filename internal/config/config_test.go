@@ -27,6 +27,11 @@ func TestTemplateMatchesDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if l := fromNothing.Launch; l.Agent != "" || l.Agents != nil || l.Keys != nil {
+		t.Errorf("agents without a file: %+v", l)
+	}
+	// Agents come only from the file.
+	fromTemplate.Launch.Agent, fromTemplate.Launch.Agents, fromTemplate.Launch.Keys = "", nil, nil
 	if !reflect.DeepEqual(fromTemplate, fromNothing) {
 		t.Errorf("template %+v\ndefaults %+v", fromTemplate, fromNothing)
 	}
@@ -64,11 +69,30 @@ func TestInvalidConfigNamesTheSetting(t *testing.T) {
 		"[launch]\nmax = 0":                  "launch.max",
 		"[launch.agents]\nx = [\"x\"]":       "launch.agents.x",
 		"[launch.keys]\nf5 = \"claude\"":     "launch.keys",
+		"[launch]\nagent = \"y\"\n[launch.agents]\nx = [\"x\", \"{prompt}\"]":  "launch.agent:",
+		"[launch.agents]\nx = [\"x\", \"{prompt}\"]\n[launch.keys]\na = \"y\"": "launch.keys.a:",
 	} {
 		_, err := Load(write(t, body))
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%q: got error %v, want it to mention %s", body, err, want)
 		}
+	}
+}
+
+// Files from before agents were set up in them name a default agent only.
+func TestAFileWithoutAgentsStillLoads(t *testing.T) {
+	old := "[launch]\nagent = \"claude\"\n[launch.keys]\nz = \"claude\"\n"
+	c, err := Load(write(t, old))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(c.Launch.Agents) != 0 {
+		t.Errorf("agents from nowhere: %v", c.Launch.Agents)
+	}
+	// Adding what "agenda agents" shows repairs it.
+	c, err = Load(write(t, "[launch]\nagent = \"claude\"\n\n"+AgentSettings))
+	if err != nil || c.Launch.Agents["claude"] == nil || c.Launch.Keys["c"] != "claude" {
+		t.Errorf("with the settings added: %+v, %v", c.Launch, err)
 	}
 }
 

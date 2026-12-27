@@ -23,17 +23,8 @@ import (
 
 const promptArg = "{prompt}"
 
-// builtin is how each known agent starts an interactive session that begins
-// with a prompt.
-var builtin = map[string][]string{
-	"claude": {"claude", promptArg},
-	"agy":    {"agy", "-i", promptArg},
-	"codex":  {"codex", promptArg},
-}
-
-// builtinKeys start an agent from the UI's start dialog with one key. Those of agents that do
-// not exist are left out.
-var builtinKeys = map[string]string{"c": "claude", "y": "agy", "X": "codex", "O": "opencode"}
+// ErrNoAgents means that the config file sets up no agents.
+var ErrNoAgents = errors.New(`no agents are set up: the config file has no [launch.agents]. "agenda agents" shows what to add`)
 
 // Launcher opens and tends windows.
 type Launcher struct {
@@ -49,14 +40,10 @@ type Launcher struct {
 	Keys map[string]string
 }
 
-// New applies the user's settings on top of the built-in agents.
+// New makes a launcher for the agents in the user's settings.
 func New(store *core.Store, c config.Launch) *Launcher {
-	agents := maps.Clone(builtin)
-	maps.Copy(agents, c.Agents)
-	keys := maps.Clone(builtinKeys)
+	agents, keys := maps.Clone(c.Agents), maps.Clone(c.Keys)
 	maps.DeleteFunc(keys, func(_, name string) bool { return agents[name] == nil })
-	maps.Copy(keys, c.Keys)
-	maps.DeleteFunc(keys, func(_, name string) bool { return name == "" })
 	return &Launcher{store: store, tmux: tmux(c.Tmux), agents: agents, max: c.Max, Default: c.Agent, Keys: keys,
 		resume: c.Resume, now: time.Now, looks: map[int64]look{}}
 }
@@ -128,6 +115,12 @@ func (l *Launcher) Start(ctx context.Context, r Request) ([]*core.Window, error)
 // start claims the target's story for a new agent and opens a window with it.
 // It returns a window whenever one was opened, even with an error.
 func (l *Launcher) start(ctx context.Context, r Request, target Target, name string) (*core.Window, error) {
+	if len(l.agents) == 0 {
+		return nil, ErrNoAgents
+	}
+	if name == "" {
+		return nil, errors.New("say which agent to start, or set launch.agent in the config file")
+	}
 	command := l.agents[name]
 	if command == nil {
 		return nil, fmt.Errorf("there is no agent %q; choose from %s", name, strings.Join(slices.Sorted(maps.Keys(l.agents)), ", "))

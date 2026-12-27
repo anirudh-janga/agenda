@@ -196,7 +196,7 @@ they are doing.
 
 ### 6.1 Start agents
 **Goal:** one command starts the agent of your choice on a plan, wave, story or task.
-- Accept: Claude, Antigravity (`agy`) and Codex are built in; a config entry adds or replaces one
+- Accept: agents come only from the config file; `agenda init` writes entries for Claude, Antigravity (`agy`), Codex and OpenCode
 - Accept: a plan or wave starts one agent for each story that is ready
 - Accept: an agent started on a task does only that task, then releases the story
 - Accept: one window per story, in the tmux session that agenda runs in or, by choice and outside tmux, in one session per plan, without stealing the focus

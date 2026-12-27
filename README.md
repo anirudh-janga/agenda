@@ -205,7 +205,7 @@ Or press `s` in the UI on a plan, wave, story or task, and choose the agent with
 | --- | --- |
 | ![Starting agents](docs/screenshots/start.png) | ![Stories with open windows](docs/screenshots/windows.png) |
 
-On a story or a task, the dialog lists a key for each agent that you have installed. Press it to start that agent right away: `s` `c` for Claude Code, `s` `y` for Antigravity, `s` `X` for Codex. On a plan or a wave, type one or more agents instead. [Change the keys](#change-how-agents-start) as you like.
+On a story or a task, the dialog lists a key for each agent that you have installed. Press it to start that agent right away: `s` `c` for Claude Code, `s` `y` for Antigravity, `s` `X` for Codex, `s` `O` for OpenCode. On a plan or a wave, type one or more agents instead. [Change the keys](#change-how-agents-start) as you like.
 
 - A plan or a wave gets one agent per story, for the stories that are ready now. Start it again when the next wave opens. `launch.max` limits how many run at once.
 - An agent started on a task claims the story, does only that task, and releases the story. Close its window before you start another agent on the same story.
@@ -225,7 +225,7 @@ While the UI or `agenda serve` runs, agenda watches the windows it opened for ag
 | Agent | When its limit resets |
 | --- | --- |
 | Codex, Antigravity | agenda tells it to go on, a minute after the reset time it shows |
-| Claude Code, and OpenCode if you add it | They usually go on by themselves. agenda steps in only if they have not after five minutes, or if Claude Code does not wait, as with a weekly limit |
+| Claude Code, and OpenCode | They usually go on by themselves. agenda steps in only if they have not after five minutes, or if Claude Code does not wait, as with a weekly limit |
 
 - If the agent does not say when, agenda tries after half an hour. If the limit is still there, it waits at least 15 minutes between attempts.
 - agenda never buys credits and never switches accounts or models. Spend limits and empty credit balances need you.
@@ -233,15 +233,19 @@ While the UI or `agenda serve` runs, agenda watches the windows it opened for ag
 
 ### Change how agents start
 
-To change how an agent starts, or to add one, edit `[launch.agents]` in the config file:
+agenda has no agents of its own: it starts only those under `[launch.agents]` in the config file. `agenda init` writes these, and you can change, add or remove any of them. `{prompt}` is where the instructions go:
 
 ```toml
 [launch.agents]
-claude = ["claude", "--permission-mode", "acceptEdits", "{prompt}"]
+claude = ["claude", "{prompt}"]
+agy = ["agy", "-i", "{prompt}"] # Antigravity
+codex = ["codex", "{prompt}"]
 opencode = ["opencode", "--prompt", "{prompt}"]
 ```
 
-`[launch.keys]` sets the keys that start one certain agent in the dialog. Yours come on top of these, and `""` turns one off. `O` works once you have added OpenCode as above.
+For example, `claude = ["claude", "--permission-mode", "acceptEdits", "{prompt}"]` starts Claude Code in another permission mode.
+
+`[launch.keys]` sets the keys that start one certain agent in the dialog:
 
 ```toml
 [launch.keys]
@@ -250,6 +254,10 @@ y = "agy"
 X = "codex"
 O = "opencode"
 ```
+
+`launch.agent` and the keys must name agents from `[launch.agents]`.
+
+If your config file is from a version that had built-in agents, it may lack these sections, and agenda then has no agents to start. `agenda agents` prints what to add. `agenda init` never changes an existing file.
 
 ## The terminal UI
 
@@ -261,7 +269,7 @@ O = "opencode"
 | `d` | Open the details of the selected row; `d` or `esc` closes them |
 | `f` | On plans: show only drafts, open, paused or closed plans, or all |
 | `s` | Start an agent on a story or a task, or on every story that is ready in a wave or plan |
-| `s`, then `c` `y` `X` | On a story or a task: start Claude Code, Antigravity or Codex |
+| `s`, then `c` `y` `X` `O` | On a story or a task: start Claude Code, Antigravity, Codex or OpenCode, unless you change `[launch.keys]` |
 | `o` | Go to the story's tmux window |
 | `a` | On a revision: make it final |
 | `v` | Record the result of a human check |
@@ -288,7 +296,8 @@ What the server does, such as every tool that an agent calls, is logged next to 
 | `server.token` | none | Bearer token; required for any address beyond this machine |
 | `scheduler.enabled` | `true` | Whether routines fire |
 | `scheduler.timezone` | `Local` | Default zone for new routines |
-| `launch.agent` | `claude` | The agent to start when you name none |
+| `launch.agent` | none; `agenda init` writes `claude` | The agent to start when you name none |
+| `launch.agents`, `launch.keys` | none; `agenda init` writes four agents | [The agents to start, and their keys](#change-how-agents-start) |
 | `launch.max` | `4` | How many unfinished stories may have a window at once |
 | `launch.resume` | `true` | Send agents back to work once their usage limit resets |
 | `launch.tmux` | `tmux` | The tmux command; use a full path if agenda cannot find it |

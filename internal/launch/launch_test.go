@@ -1,6 +1,7 @@
 package launch
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -45,6 +46,33 @@ func setup(t *testing.T, stories ...string) fixture {
 	l := New(store, config.Launch{Agent: "claude", Max: 2, Tmux: command, Resume: true, Agents: map[string][]string{
 		"claude": {"true", "{prompt}"}, "codex": {"true", "--flag", "{prompt}"}, "missing": {"no-such-program", "{prompt}"}}})
 	return fixture{l, t, store, plan, dir}
+}
+
+func TestOnlyConfiguredAgentsExist(t *testing.T) {
+	f := setup(t, "first")
+	var names []string
+	for _, a := range f.Agents() {
+		names = append(names, a.Name)
+	}
+	if got := strings.Join(names, " "); got != "claude codex missing" {
+		t.Errorf("agents: %s", got)
+	}
+
+	f.Launcher = New(f.store, config.Launch{Agent: "claude", Max: 2, Tmux: "true", Keys: map[string]string{"c": "claude"}})
+	if len(f.Agents()) != 0 || len(f.Keys) != 0 {
+		t.Errorf("without settings: agents %v, keys %v", f.Agents(), f.Keys)
+	}
+	if _, err := f.start(0, ""); !errors.Is(err, ErrNoAgents) {
+		t.Errorf("start without agents: %v", err)
+	}
+
+	f.Launcher = New(f.store, config.Launch{Max: 2, Tmux: "true", Agents: map[string][]string{"x": {"true", "{prompt}"}}})
+	if _, err := f.start(0, ""); err == nil || !strings.Contains(err.Error(), "launch.agent") {
+		t.Errorf("start without a default: %v", err)
+	}
+	if st := f.story(0); st.Assignee != "" {
+		t.Errorf("a refused start claimed the story for %s", st.Assignee)
+	}
 }
 
 func (f fixture) show(screen string) {
@@ -158,7 +186,7 @@ func TestAFailedStartFreesTheStory(t *testing.T) {
 	_, err := f.start(0, "missing")
 	wantErr(t, err, "not installed")
 	_, err = f.start(0, "nobody")
-	wantErr(t, err, "choose from agy, claude, codex, missing")
+	wantErr(t, err, "choose from claude, codex, missing")
 	if err := os.WriteFile(filepath.Join(f.dir, "down"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
