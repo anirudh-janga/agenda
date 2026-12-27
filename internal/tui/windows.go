@@ -81,7 +81,11 @@ func (a *app) startForm(selected string) tea.Cmd {
 	}
 	var names, starts []string
 	keys := map[string]string{} // of the agents that are installed
-	for _, agent := range a.Launch.Agents() {
+	agents := a.Launch.Agents()
+	if len(agents) == 0 {
+		return a.say(launch.ErrNoAgents.Error())
+	}
+	for _, agent := range agents {
 		if !agent.Found {
 			continue
 		}

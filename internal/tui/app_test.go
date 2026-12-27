@@ -536,9 +536,7 @@ func TestStartingAgentsFromTheTree(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.Launch = launch.New(h.Store, config.Launch{Agent: "one", Max: 2, Tmux: command,
-		// The built-in agents may or may not be installed here.
-		Agents: map[string][]string{"claude": {"no-such-program"}, "agy": {"no-such-program"}, "codex": {"no-such-program"},
-			"one": {"true", "{prompt}"}, "two": {"true", "{prompt}"}}})
+		Agents: map[string][]string{"one": {"true", "{prompt}"}, "two": {"true", "{prompt}"}}})
 	stories := h.create(newPlan("Alpha", "first", "second", "third")).Waves[0].Stories
 
 	h.press("j", "right", "j", "s")
@@ -792,6 +790,16 @@ func TestChoosingTheTmuxSession(t *testing.T) {
 	h.hide("Session  ")
 }
 
+func TestStartingWithoutAgentsSaysWhatIsMissing(t *testing.T) {
+	h := start(t, 120, 30)
+	h.Launch = launch.New(h.Store, config.Launch{Agent: "claude", Max: 2, Tmux: "true"})
+	h.create(newPlan("Alpha", "first"))
+	h.press("j", "right", "j", "s")
+	h.see("no agents are set up", "[launch.agents]")
+	h.hide("Start ALP-1")
+	h.wellFormed()
+}
+
 func TestKeysThatStartOneAgent(t *testing.T) {
 	h := start(t, 120, 50)
 	dir := t.TempDir()
@@ -807,8 +815,8 @@ func TestKeysThatStartOneAgent(t *testing.T) {
 		Keys:   map[string]string{"t": "two", "w": "gone", "y": "", "A": "one"}})
 	plan := h.create(newPlan("Alpha", "first", "second"))
 	h.press("?")
-	h.see("on a story or task: A one, X codex, c claude, t two, w gone")
-	h.hide("agy", "opencode", "{starts}")
+	h.see("on a story or task: A one, t two, w gone")
+	h.hide("claude", "codex", "{starts}")
 	h.wellFormed()
 
 	// The keys do nothing in the list, and the first start needs a folder.

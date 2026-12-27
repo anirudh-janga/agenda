@@ -313,7 +313,12 @@ func listAgents(configPath string, out io.Writer) error {
 		return err
 	}
 	l := launch.New(nil, c.Launch)
-	for _, a := range l.Agents() {
+	agents := l.Agents()
+	if len(agents) == 0 {
+		fmt.Fprintf(out, "No agents are set up. To start agents, add this to %s:\n\n%s", configPath, config.AgentSettings)
+		return nil
+	}
+	for _, a := range agents {
 		state := "ready"
 		if !a.Found {
 			state = fmt.Sprintf("not found: %s is not on PATH", a.Command)

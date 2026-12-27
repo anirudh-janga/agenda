@@ -16,8 +16,8 @@ import (
 	"github.com/BurntSushi/toml"
 )
 
-// Config is the whole configuration file. Every field has a working default,
-// so a missing or empty file is valid.
+// Config is the whole configuration file. A missing or empty file is valid:
+// every setting has a working default, except that there are no agents to start.
 type Config struct {
 	Database  Database  `toml:"database"`
 	Server    Server    `toml:"server"`
@@ -48,15 +48,16 @@ type TUI struct {
 
 // Launch says how agents are started in tmux windows.
 type Launch struct {
+	// Agent is the one to start when none is named. It may be empty.
 	Agent string `toml:"agent"`
 	Max   int    `toml:"max"`
 	Tmux  string `toml:"tmux"`
 	// Resume sends agents back to work once their usage limit resets.
 	Resume bool `toml:"resume"`
-	// Agents adds to or replaces the built-in commands.
+	// Agents are the commands that start each agent, by its name.
 	Agents map[string][]string `toml:"agents"`
-	// Keys adds to or replaces the keys that start one certain agent in the UI's
-	// start dialog. A key without an agent does nothing.
+	// Keys start one certain agent in the UI's start dialog. A key without an
+	// agent does nothing.
 	Keys map[string]string `toml:"keys"`
 }
 
@@ -69,8 +70,10 @@ func (d *Duration) UnmarshalText(b []byte) error {
 	return err
 }
 
-// Template is what `agenda init` writes. It spells out the defaults.
-const Template = `# agenda configuration. Every setting is optional; these are the defaults.
+// Template is what `agenda init` writes. It spells out the defaults and
+// sets up some well-known agents.
+const Template = `# agenda configuration. Every setting is optional. These are the
+# defaults, except that no agents are set up without [launch.agents].
 
 [database]
 # One SQLite file holds everything. "~" is your home directory.
@@ -100,8 +103,8 @@ theme = "auto"
 animations = true
 
 [launch]
-# Which agent "agenda start" and the UI open in a tmux window by default:
-# "claude", "agy" (Antigravity), "codex", or one that you add below.
+# Which of the agents below "agenda start" and the UI open in a tmux window by
+# default.
 agent = "claude"
 # How many unfinished stories may have a window at once.
 max = 4
@@ -111,20 +114,25 @@ tmux = "tmux"
 # resets. When false, agenda only shows the limit.
 resume = true
 
-# Add an agent, or replace the command of a built-in one. "{prompt}" is where
-# the instructions go.
-# [launch.agents]
-# claude = ["claude", "--permission-mode", "acceptEdits", "{prompt}"]
-# opencode = ["opencode", "--prompt", "{prompt}"]
+` + AgentSettings
+
+// AgentSettings is the part of Template that sets up agents. Agenda knows no
+// agents of its own, so a file without these settings needs them added.
+const AgentSettings = `# The agents that agenda can start, and the command of each. "{prompt}" is where
+# the instructions go. Change, add or remove any of them.
+[launch.agents]
+claude = ["claude", "{prompt}"]
+agy = ["agy", "-i", "{prompt}"] # Antigravity
+codex = ["codex", "{prompt}"]
+opencode = ["opencode", "--prompt", "{prompt}"]
 
 # Keys that start one certain agent in the dialog that "s" opens on a story or
 # task in the UI.
-# Add your own, or set one to "" to turn it off.
-# [launch.keys]
-# c = "claude"
-# y = "agy"
-# X = "codex"
-# O = "opencode"  # once it is among the agents
+[launch.keys]
+c = "claude"
+y = "agy"
+X = "codex"
+O = "opencode"
 `
 
 func defaults() Config {
@@ -133,7 +141,7 @@ func defaults() Config {
 		Server:    Server{Addr: "127.0.0.1:7777"},
 		Scheduler: Scheduler{Enabled: true, Timezone: "Local"},
 		TUI:       TUI{Refresh: Duration(time.Second), Theme: "auto", Animations: true},
-		Launch:    Launch{Agent: "claude", Max: 4, Tmux: "tmux", Resume: true},
+		Launch:    Launch{Max: 4, Tmux: "tmux", Resume: true},
 	}
 }
 
@@ -203,9 +211,20 @@ func (c Config) validate() error {
 			return fmt.Errorf(`launch.agents.%s: the command needs a "{prompt}" argument`, name)
 		}
 	}
-	for key := range c.Launch.Keys {
+	// Without any agents, a name left over in the file must not keep the server
+	// and the UI from running. Starting an agent then says what is missing.
+	known := func(name string) bool {
+		return name == "" || len(c.Launch.Agents) == 0 || c.Launch.Agents[name] != nil
+	}
+	if !known(c.Launch.Agent) {
+		return fmt.Errorf("launch.agent: %q is not in [launch.agents]", c.Launch.Agent)
+	}
+	for key, name := range c.Launch.Keys {
 		if r := []rune(key); len(r) != 1 || !unicode.IsGraphic(r[0]) || unicode.IsSpace(r[0]) {
 			return fmt.Errorf("launch.keys: %q is not a single character", key)
+		}
+		if !known(name) {
+			return fmt.Errorf("launch.keys.%s: %q is not in [launch.agents]", key, name)
 		}
 	}
 	if t := c.TUI.Theme; t != "auto" && t != "light" && t != "dark" {
