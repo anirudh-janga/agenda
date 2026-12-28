@@ -9,6 +9,12 @@ import (
 	"time"
 )
 
+// Terminals that can hold an agent's window.
+const (
+	TerminalTmux = "tmux"
+	TerminalRex  = "rex"
+)
+
 // Window is a terminal window that agenda opened for an agent to carry out one
 // story.
 type Window struct {
@@ -17,6 +23,7 @@ type Window struct {
 	StoryID  int64     `json:"story_id"`
 	Agent    string    `json:"agent"`
 	Program  string    `json:"program"`
+	Terminal string    `json:"terminal"`
 	Session  string    `json:"-"`
 	Tab      string    `json:"-"`
 	Block    string    `json:"-"`
@@ -83,8 +90,8 @@ func (s *Store) ReserveWindow(ctx context.Context, actor string, storyID int64, 
 // WindowOpened records where a reserved window turned out to be.
 func (s *Store) WindowOpened(ctx context.Context, w *Window) error {
 	return s.write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.Exec("UPDATE windows SET session = ?, tab = ?, block = ?, label = ? WHERE id = ?",
-			w.Session, w.Tab, w.Block, w.Label, w.ID)
+		_, err := tx.Exec("UPDATE windows SET terminal = ?, session = ?, tab = ?, block = ?, label = ? WHERE id = ?",
+			w.Terminal, w.Session, w.Tab, w.Block, w.Label, w.ID)
 		return err
 	})
 }
@@ -188,9 +195,9 @@ func loadWindows(tx *sql.Tx, where string) ([]*Window, error) {
 	err := query(tx, func(r *sql.Rows) error {
 		w := &Window{}
 		list = append(list, w)
-		return r.Scan(&w.ID, &w.PlanID, &w.StoryID, &w.Agent, &w.Program, &w.Session, &w.Tab, &w.Block, &w.Label,
+		return r.Scan(&w.ID, &w.PlanID, &w.StoryID, &w.Agent, &w.Program, &w.Terminal, &w.Session, &w.Tab, &w.Block, &w.Label,
 			millis{&w.OpenedAt}, millis{&w.ClosedAt}, millis{&w.LimitedUntil}, millis{&w.ResumedAt})
-	}, `SELECT id, plan_id, story_id, agent, program, session, tab, block, label, opened_at, closed_at, limited_until, resumed_at
+	}, `SELECT id, plan_id, story_id, agent, program, terminal, session, tab, block, label, opened_at, closed_at, limited_until, resumed_at
 		FROM windows WHERE `+where+" ORDER BY id")
 	return list, err
 }

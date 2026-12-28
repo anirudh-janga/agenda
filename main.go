@@ -56,8 +56,8 @@ Commands:
   serve         Run the MCP server without the UI, to keep it going when the UI
                 is closed
   start [plan|wave|story|task] ID...
-                Open a tmux window with an agent for each story that is ready
-                in the plan or wave, for the story, or for only the task
+                Open a tmux or Rex window with an agent for each story that is
+                ready in the plan or wave, for the story, or for only the task
                 [-with claude|agy|codex] [-folder DIR]; several agents
                 separated by commas take turns. Inside tmux, windows open in
                 the same session, or with -own-session in the plan's own
@@ -293,8 +293,11 @@ func start(ctx context.Context, configPath string, args []string, out io.Writer)
 	windows, err := launch.New(store, c.Launch).Start(ctx, r)
 	for _, w := range windows {
 		where := "a new window"
-		if session := r.Session(w.PlanID); session != "" {
-			where = "tmux session " + session
+		switch {
+		case w.Terminal == core.TerminalRex:
+			where = "Rex"
+		case r.Session(w.PlanID) != "":
+			where = "tmux session " + r.Session(w.PlanID)
 		}
 		fmt.Fprintf(out, "Started %s on story %d in %s\n", w.Agent, w.StoryID, where)
 	}

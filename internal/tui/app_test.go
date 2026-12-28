@@ -37,6 +37,7 @@ func start(t *testing.T, width, height int) harness {
 // startZen opens the UI the way a person finds it.
 func startZen(t *testing.T, width, height int) harness {
 	t.Helper()
+	t.Setenv("REX_BLOCK", "")
 	store, err := core.Open(t.Context(), filepath.Join(t.TempDir(), "agenda.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -958,4 +959,45 @@ func TestHeaderCountsActiveAgents(t *testing.T) {
 	h.see("1 agent active")
 	h.now = h.now.Add(activeFor + time.Second)
 	h.hide("active")
+}
+
+func TestRexStatusReportsState(t *testing.T) {
+	h := start(t, 100, 24)
+	if s := h.status(); !strings.Contains(s, "state=idle:") {
+		t.Errorf("empty status: %q", s)
+	}
+	p := h.create(newPlan("Alpha", "one", "two"))
+	h.refresh()
+	if s := h.status(); !strings.Contains(s, "state=idle:") {
+		t.Errorf("todo status: %q", s)
+	}
+	if _, err := h.Store.ClaimStory(t.Context(), "bob", p.Waves[0].Stories[0].ID, false); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
+	if s := h.status(); !strings.Contains(s, "state=working:progress=0:") {
+		t.Errorf("working status: %q", s)
+	}
+	if _, err := h.Store.BlockStory(t.Context(), "bob", p.Waves[0].Stories[0].ID, "need key"); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
+	if s := h.status(); !strings.Contains(s, "state=blocked:kind=question:") {
+		t.Errorf("blocked status: %q", s)
+	}
+}
+
+func TestRexStartFormHidesTmuxSession(t *testing.T) {
+	h := start(t, 120, 30)
+	t.Setenv("TMUX", "/tmp/tmux,1,0")
+	t.Setenv("REX_BLOCK", "block:1")
+	h.Launch = launch.New(h.Store, config.Launch{
+		Agent: "one", Max: 2, Terminal: "auto",
+		Agents: map[string][]string{"one": {"true", "{prompt}"}},
+	})
+	h.create(newPlan("Alpha", "first"))
+	h.refresh()
+	h.press("j", "right", "j", "s")
+	h.see("Start ALP-1 first", "Agent", "Folder")
+	h.hide("Session")
 }

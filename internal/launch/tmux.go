@@ -113,6 +113,7 @@ func (t tmux) open(ctx context.Context, session string, w *core.Window, folder s
 	if len(parts) != 3 || !strings.HasPrefix(parts[1], "%") {
 		return fmt.Errorf("tmux: unexpected answer %q", out)
 	}
+	w.Terminal = core.TerminalTmux
 	w.Tab, w.Block, w.Session = parts[0], parts[1], parts[2]
 	return nil
 }

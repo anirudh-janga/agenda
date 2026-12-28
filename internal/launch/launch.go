@@ -1,5 +1,5 @@
-// Package launch starts agents in tmux windows, one per story, and keeps those
-// windows and agenda in step.
+// Package launch starts agents in terminal windows (tmux or Rex), one per
+// story, and keeps those windows and agenda in step.
 package launch
 
 import (
@@ -26,16 +26,27 @@ const promptArg = "{prompt}"
 // ErrNoAgents means that the config file sets up no agents.
 var ErrNoAgents = errors.New(`no agents are set up: the config file has no [launch.agents]. "agenda agents" shows what to add`)
 
+// terminal is a multiplexer that holds an agent's window.
+type terminal interface {
+	rename(ctx context.Context, w *core.Window, label string) error
+	show(ctx context.Context, w *core.Window) (*exec.Cmd, error)
+	capture(ctx context.Context, w *core.Window) (string, error)
+	submit(ctx context.Context, w *core.Window, text string) error
+	press(ctx context.Context, w *core.Window, key string) error
+}
+
 // Launcher opens and tends windows.
 type Launcher struct {
-	store   *core.Store
-	tmux    tmux
-	agents  map[string][]string
-	max     int
-	resume  bool // send agents back to work after a usage limit
-	now     func() time.Time
-	looks   map[int64]look // by window; only Sync uses it
-	Default string         // the agent to use when none is named
+	store    *core.Store
+	terminal string // "auto", "tmux" or "rex"
+	tmux     tmux
+	rex      rex
+	agents   map[string][]string
+	max      int
+	resume   bool // send agents back to work after a usage limit
+	now      func() time.Time
+	looks    map[int64]look // by window; only Sync uses it
+	Default  string         // the agent to use when none is named
 	// Keys start one certain agent in the UI's start dialog, by its name.
 	Keys map[string]string
 }
@@ -44,8 +55,28 @@ type Launcher struct {
 func New(store *core.Store, c config.Launch) *Launcher {
 	agents, keys := maps.Clone(c.Agents), maps.Clone(c.Keys)
 	maps.DeleteFunc(keys, func(_, name string) bool { return agents[name] == nil })
-	return &Launcher{store: store, tmux: tmux(c.Tmux), agents: agents, max: c.Max, Default: c.Agent, Keys: keys,
+	return &Launcher{store: store, terminal: cmp.Or(c.Terminal, "auto"), tmux: tmux(cmp.Or(c.Tmux, "tmux")),
+		rex: rex(cmp.Or(c.Rex, "rex")), agents: agents, max: c.Max, Default: c.Agent, Keys: keys,
 		resume: c.Resume, now: time.Now, looks: map[int64]look{}}
+}
+
+// Terminal reports which terminal opens new agent windows: "tmux" or "rex".
+func (l *Launcher) Terminal() string {
+	switch l.terminal {
+	case core.TerminalTmux, core.TerminalRex:
+		return l.terminal
+	}
+	if InRex() {
+		return core.TerminalRex
+	}
+	return core.TerminalTmux
+}
+
+func (l *Launcher) backend(w *core.Window) terminal {
+	if w.Terminal == core.TerminalRex {
+		return l.rex
+	}
+	return l.tmux
 }
 
 // Agent is a program that can be started.
@@ -128,7 +159,12 @@ func (l *Launcher) start(ctx context.Context, r Request, target Target, name str
 	if _, err := exec.LookPath(command[0]); err != nil {
 		return nil, fmt.Errorf("%s is not installed: %q was not found on PATH", name, command[0])
 	}
-	if _, err := exec.LookPath(string(l.tmux)); err != nil {
+	term := l.Terminal()
+	if term == core.TerminalRex {
+		if _, err := exec.LookPath(string(l.rex)); err != nil {
+			return nil, fmt.Errorf("Rex was not found: %q is not on PATH. Run agenda inside Rex, or set launch.rex", string(l.rex))
+		}
+	} else if _, err := exec.LookPath(string(l.tmux)); err != nil {
 		return nil, fmt.Errorf("tmux was not found: %q is not on PATH. Install tmux, or set launch.tmux", string(l.tmux))
 	}
 	plan, _, err := l.store.PlanOf(ctx, target.storyID)
@@ -140,8 +176,9 @@ func (l *Launcher) start(ctx context.Context, r Request, target Target, name str
 		return nil, err
 	}
 
-	// A window may have closed while nothing was watching.
-	if err := l.sync(ctx, false); err != nil {
+	// A window may have closed while nothing was watching. Rex's server stops
+	// after its last one, so it may have to start again to tell.
+	if err := l.sync(ctx, false, term == core.TerminalRex); err != nil {
 		return nil, err
 	}
 	w, brief, err := l.store.ReserveWindow(ctx, r.Actor, target.storyID, name, l.max)
@@ -159,7 +196,12 @@ func (l *Launcher) start(ctx context.Context, r Request, target Target, name str
 	// could be open without agenda knowing.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 	defer cancel()
-	if err := l.tmux.open(ctx, r.Session(plan.ID), w, folder, args); err != nil {
+	if term == core.TerminalRex {
+		err = l.openRex(ctx, plan, w, folder, args)
+	} else {
+		err = l.tmux.open(ctx, r.Session(plan.ID), w, folder, args)
+	}
+	if err != nil {
 		return nil, errors.Join(err, l.store.WindowFailed(ctx, w, err))
 	}
 	err = l.store.WindowOpened(ctx, w)
@@ -167,6 +209,24 @@ func (l *Launcher) start(ctx context.Context, r Request, target Target, name str
 		err = errors.Join(err, l.store.SetPlanFolder(ctx, plan.ID, folder))
 	}
 	return w, err
+}
+
+// openRex puts the window in the plan's Rex session, or starts that session.
+func (l *Launcher) openRex(ctx context.Context, plan *core.Plan, w *core.Window, folder string, command []string) error {
+	open, err := l.store.Windows(ctx)
+	if err != nil {
+		return err
+	}
+	for _, o := range slices.Backward(open) {
+		if o.PlanID != plan.ID || o.Terminal != core.TerminalRex || o.Session == "" {
+			continue
+		}
+		err := l.rex.addWindow(ctx, o.Session, w, folder, command)
+		if !errors.Is(err, errNotFound) {
+			return err
+		}
+	}
+	return l.rex.newSession(ctx, "agenda: "+short(plan.Title), w, folder, command)
 }
 
 func prompt(w *core.Window, target Target, extra string) string {
@@ -248,9 +308,16 @@ func short(s string) string {
 	return s
 }
 
-// Show goes to a window. When agenda does not run in the same tmux, it returns
-// the command that attaches the person's terminal instead.
+// Show goes to a window. For tmux when agenda does not run in the same server,
+// it returns the command that attaches the person's terminal instead.
 func (l *Launcher) Show(ctx context.Context, w *core.Window) (attach *exec.Cmd, err error) {
+	if w.Terminal == core.TerminalRex {
+		_, err := l.rex.show(ctx, w)
+		if errors.Is(err, errNotFound) {
+			return nil, fmt.Errorf("the window of %s is closed", w.Agent)
+		}
+		return nil, err
+	}
 	live, err := l.tmux.panes(ctx, w.Session)
 	if err != nil {
 		return nil, err
@@ -266,24 +333,29 @@ const reservation = time.Minute
 
 // Sync notices windows that were closed, keeps the labels of the others
 // current, and gets agents past their usage limits.
-func (l *Launcher) Sync(ctx context.Context) error { return l.sync(ctx, true) }
+func (l *Launcher) Sync(ctx context.Context) error { return l.sync(ctx, true, false) }
 
-func (l *Launcher) sync(ctx context.Context, limits bool) error {
+func (l *Launcher) sync(ctx context.Context, limits, startRex bool) error {
 	windows, err := l.store.Windows(ctx)
 	if err != nil {
 		return err
 	}
 	var errs []error
-	servers := map[string][]*core.Window{} // by socket
+	tmuxServers := map[string][]*core.Window{} // by socket
+	var rexWindows []*core.Window
 	for _, w := range windows {
 		switch {
-		case w.Block != "":
-			servers[w.Session] = append(servers[w.Session], w)
-		case time.Since(w.OpenedAt) >= reservation:
-			errs = append(errs, l.store.WindowClosed(ctx, w))
+		case w.Block == "":
+			if time.Since(w.OpenedAt) >= reservation {
+				errs = append(errs, l.store.WindowClosed(ctx, w))
+			}
+		case w.Terminal == core.TerminalRex:
+			rexWindows = append(rexWindows, w)
+		default:
+			tmuxServers[w.Session] = append(tmuxServers[w.Session], w)
 		}
 	}
-	for socket, windows := range servers {
+	for socket, windows := range tmuxServers {
 		live, err := l.tmux.panes(ctx, socket)
 		if err != nil {
 			errs = append(errs, err) // not reachable is not the same as closed
@@ -294,6 +366,20 @@ func (l *Launcher) sync(ctx context.Context, limits bool) error {
 				errs = append(errs, l.tend(ctx, w, limits))
 			} else {
 				errs = append(errs, l.store.WindowClosed(ctx, w))
+			}
+		}
+	}
+	if len(rexWindows) > 0 {
+		live, err := l.rex.blocks(ctx, startRex)
+		if err != nil {
+			errs = append(errs, err) // not reachable is not the same as closed
+		} else {
+			for _, w := range rexWindows {
+				if live[w.Block] {
+					errs = append(errs, l.tend(ctx, w, limits))
+				} else {
+					errs = append(errs, l.store.WindowClosed(ctx, w))
+				}
 			}
 		}
 	}
@@ -310,7 +396,7 @@ func (l *Launcher) tend(ctx context.Context, w *core.Window, limits bool) error 
 	text := label(story)
 	changed, err := l.store.LabelWindow(ctx, w.ID, text)
 	if err == nil && changed {
-		err = l.tmux.rename(ctx, w, text)
+		err = l.backend(w).rename(ctx, w, text)
 	}
 	if limits {
 		err = errors.Join(err, l.watchLimit(ctx, w, story))
@@ -334,7 +420,7 @@ func (l *Launcher) Run(ctx context.Context, log *slog.Logger) {
 			problem = err.Error()
 		}
 		if problem != "" && problem != last { // once, not every few seconds
-			log.Warn("could not follow the tmux windows", "error", problem)
+			log.Warn("could not follow the terminal windows", "error", problem)
 		}
 		last = problem
 	}

@@ -180,9 +180,9 @@ Agents say which model they are when they start; agenda cannot check that. For w
 
 A plan can hold its repository, and plans and stories can hold links to pull requests, commits, issues and documents. Agents add them as they work. You can too: select a row and press `L` for a link or `R` for the repository. `x` on a link removes it.
 
-## Start agents in tmux
+## Start agents in tmux or Rex
 
-agenda can start [Claude Code](https://code.claude.com), Antigravity (`agy`) or Codex for you, each in its own [tmux](https://github.com/tmux/tmux) window and already holding its story:
+agenda can start [Claude Code](https://code.claude.com), Antigravity (`agy`), Codex or OpenCode for you, each in its own [tmux](https://github.com/tmux/tmux) or [Rex](https://www.superlogical.com/rex) window and already holding its story:
 
 ```sh
 agenda agents                        # what can be started
@@ -203,11 +203,12 @@ On a story or a task, the dialog lists a key for each agent that you have instal
 
 - A plan or a wave gets one agent per story, for the stories that are ready now. Start it again when the next wave opens. `launch.max` limits how many run at once.
 - An agent started on a task claims the story, does only that task, and releases the story. Close its window before you start another agent on the same story.
+- When agenda runs in Rex, `launch.terminal = "auto"` opens agents in Rex (one session per plan, named after it), and reports the plans' status to the Rex tab. Elsewhere it uses tmux. Set `launch.terminal` to `"tmux"` or `"rex"` to always use one.
 - When agenda runs in tmux, agents open in new windows of the same session. To use a session of the plan's own instead, such as `plan-3` for plan 3, choose it under Session in the UI or pass `-own-session`. Outside tmux, each plan always gets its own session.
 - The window's name shows the story's state and finished tasks.
 - Agents start in the plan's folder. The first start uses `-folder DIR`, or the folder you are in, and agenda remembers it.
 - Each agent keeps its own permission prompts, and needs the agenda plugin or MCP server set up.
-- `o` goes to a story's window. If agenda does not run in tmux itself, it attaches to the session; detach with `ctrl+b d` to come back.
+- `o` goes to a story's window. For tmux outside the same server, it attaches to the session; detach with `ctrl+b d` to come back. For Rex, turn on Remote Control in Rex's settings so the app switches to it.
 - agenda notices when a window closes, while its UI or `agenda serve` runs. If the story was not finished, it says `agent gone` and `needs you` on its plan.
 
 Antigravity can install the plugin from a clone: `agy plugin install ./plugin`.
@@ -264,7 +265,7 @@ If your config file is from a version that had built-in agents, it may lack thes
 | `z` | On plans: turn zen mode off to see all plans, or on to see only active ones |
 | `s` | Start an agent on a story or a task, or on every story that is ready in a wave or plan |
 | `s`, then `c` `y` `X` `O` | On a story or a task: start Claude Code, Antigravity, Codex or OpenCode, unless you change `[launch.keys]` |
-| `o` | Go to the story's tmux window |
+| `o` | Go to the story's window |
 | `a` | On a revision: make it final |
 | `v` | Record the result of a human check |
 | `L` `R` `x` | On plans: add a link, set the repository, remove the selected link |
@@ -289,7 +290,9 @@ What the server does, such as every tool that an agent calls, is logged next to 
 | `launch.agents`, `launch.keys` | none; `agenda init` writes four agents | [The agents to start, and their keys](#change-how-agents-start) |
 | `launch.max` | `4` | How many unfinished stories may have a window at once |
 | `launch.resume` | `true` | Send agents back to work once their usage limit resets |
+| `launch.terminal` | `auto` | Which terminal opens agent windows: `auto` (Rex inside Rex, otherwise tmux), `tmux`, or `rex` |
 | `launch.tmux` | `tmux` | The tmux command; use a full path if agenda cannot find it |
+| `launch.rex` | `rex` | The Rex CLI command; use a full path if agenda cannot find it |
 | `tui.refresh` | `1s` | How often the UI reads the database |
 | `tui.theme` | `auto` | `light` or `dark` if your terminal does not report its background |
 | `tui.animations` | `true` | Move the marks of work that is under way; `false` keeps the screen still |

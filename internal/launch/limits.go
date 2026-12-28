@@ -230,7 +230,8 @@ func (l *Launcher) watchLimit(ctx context.Context, w *core.Window, story *core.S
 	if now.Sub(before.at) < lookEvery {
 		return nil
 	}
-	screen, err := l.tmux.capture(ctx, w)
+	term := l.backend(w)
+	screen, err := term.capture(ctx, w)
 	if err != nil {
 		return err
 	}
@@ -275,9 +276,9 @@ func (l *Launcher) watchLimit(ctx context.Context, w *core.Window, story *core.S
 	}
 	if claudeMenu.MatchString(tail) {
 		// Otherwise the text would pick something from the menu.
-		if err := l.tmux.press(ctx, w, "Escape"); err != nil {
+		if err := term.press(ctx, w, "Escape"); err != nil {
 			return err
 		}
 	}
-	return l.tmux.submit(ctx, w, resumePrompt(w))
+	return term.submit(ctx, w, resumePrompt(w))
 }

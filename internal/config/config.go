@@ -40,12 +40,15 @@ type TUI struct {
 	Animations bool     `toml:"animations"`
 }
 
-// Launch says how agents are started in tmux windows.
+// Launch says how agents are started in terminal windows.
 type Launch struct {
 	// Agent is the one to start when none is named. It may be empty.
 	Agent string `toml:"agent"`
 	Max   int    `toml:"max"`
-	Tmux  string `toml:"tmux"`
+	// Terminal is "auto", "tmux" or "rex".
+	Terminal string `toml:"terminal"`
+	Tmux     string `toml:"tmux"`
+	Rex      string `toml:"rex"`
 	// Resume sends agents back to work once their usage limit resets.
 	Resume bool `toml:"resume"`
 	// Agents are the commands that start each agent, by its name.
@@ -90,13 +93,18 @@ theme = "auto"
 animations = true
 
 [launch]
-# Which of the agents below "agenda start" and the UI open in a tmux window by
+# Which of the agents below "agenda start" and the UI open in a window by
 # default.
 agent = "claude"
 # How many unfinished stories may have a window at once.
 max = 4
+# Which terminal opens agent windows: "auto" uses Rex inside Rex and tmux
+# otherwise, or set "tmux" or "rex".
+terminal = "auto"
 # The tmux command. Give the full path if agenda cannot find it.
 tmux = "tmux"
+# The Rex CLI command. Give the full path if agenda cannot find it.
+rex = "rex"
 # When an agent has run into its usage limit, tell it to go on once the limit
 # resets. When false, agenda only shows the limit.
 resume = true
@@ -127,7 +135,7 @@ func defaults() Config {
 		Database: Database{Path: "~/.local/share/agenda/agenda.db"},
 		Server:   Server{Addr: "127.0.0.1:7777"},
 		TUI:      TUI{Refresh: Duration(time.Second), Theme: "auto", Animations: true},
-		Launch:   Launch{Max: 4, Tmux: "tmux", Resume: true},
+		Launch:   Launch{Max: 4, Terminal: "auto", Tmux: "tmux", Rex: "rex", Resume: true},
 	}
 }
 
@@ -153,7 +161,7 @@ func Load(path string) (Config, error) {
 	unknown := slices.DeleteFunc(meta.Undecoded(), func(k toml.Key) bool {
 		// "agenda init" used to write these settings, so many files still have them.
 		switch k.String() {
-		case "launch.rex", "scheduler", "scheduler.enabled", "scheduler.timezone":
+		case "scheduler", "scheduler.enabled", "scheduler.timezone":
 			return true
 		}
 		return false
@@ -192,6 +200,9 @@ func (c Config) validate() error {
 	}
 	if c.Launch.Max < 1 {
 		return errors.New("launch.max: must be at least 1")
+	}
+	if t := c.Launch.Terminal; t != "auto" && t != "tmux" && t != "rex" {
+		return fmt.Errorf(`launch.terminal: %q is not "auto", "tmux" or "rex"`, t)
 	}
 	for name, command := range c.Launch.Agents {
 		if len(command) == 0 || !slices.Contains(command, "{prompt}") {

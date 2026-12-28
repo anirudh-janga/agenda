@@ -58,16 +58,17 @@ func TestInitNeverOverwrites(t *testing.T) {
 
 func TestInvalidConfigNamesTheSetting(t *testing.T) {
 	for body, want := range map[string]string{
-		"[server]\nprot = 1":             "server.prot",
-		"[server]\naddr = \"nope\"":      "server.addr",
-		"[server]\naddr = \"0.0.0.0:1\"": "server.token",
-		"[server]\naddr = \":7777\"":     "server.token",
-		"[tui]\nrefresh = \"1ms\"":       "tui.refresh",
-		"[tui]\nrefresh = \"soon\"":      "tui.refresh",
-		"[tui]\ntheme = \"beige\"":       "tui.theme",
-		"[launch]\nmax = 0":              "launch.max",
-		"[launch.agents]\nx = [\"x\"]":   "launch.agents.x",
-		"[launch.keys]\nf5 = \"claude\"": "launch.keys",
+		"[server]\nprot = 1":              "server.prot",
+		"[server]\naddr = \"nope\"":       "server.addr",
+		"[server]\naddr = \"0.0.0.0:1\"":  "server.token",
+		"[server]\naddr = \":7777\"":      "server.token",
+		"[tui]\nrefresh = \"1ms\"":        "tui.refresh",
+		"[tui]\nrefresh = \"soon\"":       "tui.refresh",
+		"[tui]\ntheme = \"beige\"":        "tui.theme",
+		"[launch]\nmax = 0":               "launch.max",
+		"[launch]\nterminal = \"screen\"": "launch.terminal",
+		"[launch.agents]\nx = [\"x\"]":    "launch.agents.x",
+		"[launch.keys]\nf5 = \"claude\"":  "launch.keys",
 		"[launch]\nagent = \"y\"\n[launch.agents]\nx = [\"x\", \"{prompt}\"]":  "launch.agent:",
 		"[launch.agents]\nx = [\"x\", \"{prompt}\"]\n[launch.keys]\na = \"y\"": "launch.keys.a:",
 	} {
@@ -96,8 +97,18 @@ func TestAFileWithoutAgentsStillLoads(t *testing.T) {
 }
 
 func TestRetiredSettingsAreIgnored(t *testing.T) {
-	if _, err := Load(write(t, "[launch]\nrex = \"rex\"\n[scheduler]\nenabled = true\ntimezone = \"Local\"\n")); err != nil {
+	if _, err := Load(write(t, "[scheduler]\nenabled = true\ntimezone = \"Local\"\n")); err != nil {
 		t.Error(err)
+	}
+}
+
+func TestRexSettingsLoad(t *testing.T) {
+	c, err := Load(write(t, "[launch]\nterminal = \"rex\"\nrex = \"/opt/rex\""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Launch.Terminal != "rex" || c.Launch.Rex != "/opt/rex" {
+		t.Errorf("got %+v", c.Launch)
 	}
 }
 
