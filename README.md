@@ -111,7 +111,7 @@ With `tui.animations = false`, work under way shows a still `●`.
 | --- | --- | --- |
 | In the tabs | `1 Plans` | The key that opens the tab |
 | In brackets | `Plans (3)`, `needs you (2)` | How many things wait for you |
-| In the title of a list | `Plans 7/12` | The selected row, and how many rows there are |
+| In the border of a list | `7/12` | The selected row, and how many rows there are |
 | In progress | `3 of 6 stories`, `1 of 2 tasks` | How many are closed: done, or cancelled or skipped |
 | Before a wave | `2. Agents` | The place of the wave in its plan |
 | Before a plan | `MTP` | The code of the plan: three letters of its title, such as Move to Postgres, that no other plan has |

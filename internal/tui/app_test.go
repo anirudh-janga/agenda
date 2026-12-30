@@ -269,8 +269,8 @@ func TestPlansAreGroupedByStatus(t *testing.T) {
 		h.refresh()
 	}
 	open := h.create(newPlan("Opened", "one"))
-	h.see("▾ · Open · 1 plan", "Plans 2/") // on the plan, so that s works at once
-	h.hide("Drafts", "Paused", "Closed")
+	h.see("▾ · Open · 1 plan", "╭─ 2/") // on the plan, so that s works at once
+	h.hide("╭─ Plans", "Drafts", "Paused", "Closed")
 	n := newPlan("Drafted", "two")
 	n.Activate = false
 	h.create(n)
@@ -322,8 +322,8 @@ func TestPlansAreGroupedByStatus(t *testing.T) {
 
 func TestZenModeShowsOnlyActivePlans(t *testing.T) {
 	h := startZen(t, 100, 40)
-	h.see("No plans yet", "z zen: on")
-	h.hide("hidden")
+	h.see("No plans yet", "z zen: on", "╭───")
+	h.hide("╭─ Plans", "hidden")
 	active := h.create(newPlan("Opened", "one"))
 	n := newPlan("Drafted", "two")
 	n.Activate = false
@@ -337,7 +337,7 @@ func TestZenModeShowsOnlyActivePlans(t *testing.T) {
 	}
 	set(h.create(newPlan("Resting", "three")), core.PlanPaused)
 	set(h.create(newPlan("Shelved", "four")), core.PlanArchived)
-	h.see("z zen: on (1 draft hidden)", "Opened", "Plans 1/2") // the plan and its wave
+	h.see("z zen: on (1 draft hidden)", "Opened", "╭─ 1/2 ") // the plan and its wave
 	h.hide("Open ·", "Drafted", "Resting", "Shelved")
 	h.wellFormed()
 
@@ -754,7 +754,7 @@ func TestChoosingTheTmuxSession(t *testing.T) {
 	h.press("down")
 	h.see("Session  plan-1")
 	h.wellFormed()
-	h.see("Plans 4/", "Alpha") // the list stays in view behind the form
+	h.see("╭─ 4/", "Alpha") // the list stays in view behind the form
 	for _, size := range [][2]int{{200, 60}, {80, 24}, {60, 16}, {45, 12}, {30, 8}, {120, 30}} {
 		h.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
 		h.see("Agent ", "Folder ")
@@ -840,7 +840,8 @@ func TestKeysThatStartOneAgent(t *testing.T) {
 func TestStats(t *testing.T) {
 	h := start(t, 100, 40)
 	h.press("2")
-	h.see("Plans  0 · none yet", "Tool calls  0", "no recent problems", "Stats 1/8")
+	h.see("Plans  0 · none yet", "Tool calls  0", "no recent problems", "╭─ 1/8 ")
+	h.hide("╭─ Stats")
 
 	ctx := t.Context()
 	p := h.create(newPlan("Alpha", "one", "two", "three"))
