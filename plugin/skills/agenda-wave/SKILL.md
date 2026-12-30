@@ -25,6 +25,12 @@ Adding work to a finished plan makes it active again, which suits ongoing work s
 
 Adding a story to an earlier wave locks the later ones again until it is done.
 
+## Reshaping waves
+
+- Rename a wave or change its goal with `edit_wave`.
+- Move one or more stories to another wave in the same plan with `move_stories`. Story IDs and codes do not change.
+- Remove a wave with `delete_wave`. Pass `move_to_wave_id` to merge its stories and human checks into another wave first; without it, the wave must already be empty. The last wave of a plan cannot be deleted.
+
 ## When a plan is not moving
 
 Look at the open wave in `get_plan`:

@@ -173,6 +173,24 @@ type addWavesIn struct {
 	Waves  []core.NewWave `json:"waves"`
 }
 
+type editWaveIn struct {
+	caller
+	WaveID int64 `json:"wave_id"`
+	core.WaveEdit
+}
+
+type moveStoriesIn struct {
+	caller
+	StoryIDs []int64 `json:"story_ids" jsonschema:"IDs of the stories to move"`
+	WaveID   int64   `json:"wave_id" jsonschema:"destination wave ID in the same plan"`
+}
+
+type deleteWaveIn struct {
+	caller
+	WaveID       int64 `json:"wave_id"`
+	MoveToWaveID int64 `json:"move_to_wave_id,omitempty" jsonschema:"wave ID in the same plan to merge stories and human checks into before deleting; omit only if the wave is already empty"`
+}
+
 type addStoriesIn struct {
 	caller
 	WaveID  int64           `json:"wave_id"`
@@ -265,6 +283,21 @@ func addPlanTools(s *mcp.Server, store *core.Store, log *slog.Logger) {
 		"Append waves to an existing plan. A finished plan becomes active again.",
 		func(ctx context.Context, agent string, in addWavesIn) (any, error) {
 			return outlined(store.AddWaves(ctx, agent, in.PlanID, in.Waves))
+		})
+	add(s, store, log, false, "edit_wave",
+		"Change a wave's title or goal.",
+		func(ctx context.Context, agent string, in editWaveIn) (any, error) {
+			return outlined(store.EditWave(ctx, agent, in.WaveID, in.WaveEdit))
+		})
+	add(s, store, log, false, "move_stories",
+		"Move one or more stories to another wave in the same plan. Story IDs and codes do not change.",
+		func(ctx context.Context, agent string, in moveStoriesIn) (any, error) {
+			return outlined(store.MoveStories(ctx, agent, in.StoryIDs, in.WaveID))
+		})
+	add(s, store, log, false, "delete_wave",
+		"Delete a wave from a plan and renumber the remaining waves. Pass move_to_wave_id to merge its stories and human checks into another wave first; without it, the wave must be empty. The last wave of a plan cannot be deleted.",
+		func(ctx context.Context, agent string, in deleteWaveIn) (any, error) {
+			return outlined(store.DeleteWave(ctx, agent, in.WaveID, in.MoveToWaveID))
 		})
 	add(s, store, log, false, "add_stories",
 		"Append stories to an existing wave. A finished plan becomes active again.",

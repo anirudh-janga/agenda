@@ -280,3 +280,40 @@ func TestRoutinesOverHTTP(t *testing.T) {
 	c.ok("delete_routine", id)
 	c.refused("run_routine", id, "no routine")
 }
+
+func TestWaveEditingAndMovingOverHTTP(t *testing.T) {
+	ann := connect(t, serve(t, "").URL+"/mcp?agent=ann")
+	s := func(title string) object {
+		return object{"title": title, "goal": "g", "details": "d", "acceptance_criteria": []string{"a"}, "post_success_checks": []string{"p"}}
+	}
+	plan := ann.ok("create_plan", object{
+		"title": "Merge", "goal": "g", "activate": true,
+		"waves": []object{
+			{"title": "One", "stories": []object{s("a")}},
+			{"title": "Two", "stories": []object{s("b")}},
+			{"title": "Three", "stories": []object{s("c")}},
+		},
+	})
+	waves := plan["waves"].([]any)
+	w1, w2, w3 := waves[0].(object)["id"], waves[1].(object)["id"], waves[2].(object)["id"]
+	storyC := waves[2].(object)["stories"].([]any)[0].(object)["id"]
+
+	out := ann.ok("edit_wave", object{"wave_id": w1, "title": "All work", "goal": "Combined"})
+	if got := out["waves"].([]any)[0].(object); got["title"] != "All work" || got["goal"] != "Combined" {
+		t.Errorf("unexpected edited wave: %v", got)
+	}
+
+	out = ann.ok("move_stories", object{"story_ids": []any{storyC}, "wave_id": w1})
+	if len(out["waves"].([]any)[0].(object)["stories"].([]any)) != 2 {
+		t.Fatalf("story was not moved: %v", out["waves"])
+	}
+
+	ann.ok("delete_wave", object{"wave_id": w3})
+	ann.refused("delete_wave", object{"wave_id": w2}, "not empty")
+	out = ann.ok("delete_wave", object{"wave_id": w2, "move_to_wave_id": w1})
+	finalWaves := out["waves"].([]any)
+	if len(finalWaves) != 1 || len(finalWaves[0].(object)["stories"].([]any)) != 3 {
+		t.Errorf("unexpected waves after merge: %v", finalWaves)
+	}
+	ann.refused("delete_wave", object{"wave_id": w1}, "only wave")
+}
