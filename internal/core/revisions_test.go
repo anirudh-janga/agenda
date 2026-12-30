@@ -82,9 +82,6 @@ func TestFinalizing(t *testing.T) {
 	if got := titles(p); got != "Final plan: a b c" || p.UnderReview() || p.Final().Number != 4 || p.Status != PlanDraft {
 		t.Errorf("got %q, final %+v, %s", got, p.Final(), p.Status)
 	}
-	if in := must[[]*Message](t)(s.Inbox(ctx, "ann", 0)); len(in) != 1 || in[0].Subject != "Plan 1 is final" {
-		t.Errorf("ann got %+v", in)
-	}
 	found := false
 	for _, a := range must[[]*Activity](t)(s.PlanActivity(ctx, p.ID, 50)) {
 		found = found || a.Text == "remember"

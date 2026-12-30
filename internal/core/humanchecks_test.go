@@ -1,7 +1,6 @@
 package core
 
 import (
-	"strings"
 	"testing"
 )
 
@@ -42,15 +41,10 @@ func TestTheNextWaveWaitsForThePerson(t *testing.T) {
 		t.Errorf("%d things need the person, want the check", n)
 	}
 
-	// A failure goes to those who did the work.
+	// A failure clears the check from needing the person until the fix is done.
 	_, err = s.RecordHumanCheck(ctx, check.ID, false, " ")
 	wantErr(t, err, "say what was wrong")
 	must[*Plan](t)(s.RecordHumanCheck(ctx, check.ID, false, "it is dark"))
-	for _, name := range []string{"w", "planner"} {
-		if in := must[[]*Message](t)(s.Inbox(ctx, name, 0)); len(in) != 1 || in[0].Sender != System || !strings.Contains(in[0].Body, "it is dark") {
-			t.Errorf("%s got %+v", name, in)
-		}
-	}
 	if n := must[*Plan](t)(s.Plan(ctx, p.ID)).NeedsPerson(); n != 0 {
 		t.Errorf("%d things need the person while the agents fix it", n)
 	}

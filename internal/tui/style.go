@@ -36,9 +36,8 @@ var (
 
 	red, green, yellow, blue, magenta, cyan, dim, heading, badge lipgloss.Style
 
-	// looks maps every status in core to how it is drawn, and runLooks does so
-	// for the runs of a routine.
-	looks, runLooks map[string]look
+	// looks maps every status in core to how it is drawn.
+	looks map[string]look
 
 	accent color.Color
 )
@@ -55,12 +54,6 @@ func use(p palette) {
 	heading = cyan.Bold(true)
 	badge = text(p.onAccent).Bold(true).Background(p.cyan)
 	looks = statusLooks()
-	runLooks = map[string]look{
-		core.RunSent:    {circle, plain},
-		core.RunRead:    {disc, yellow},
-		core.RunAcked:   {tick, green},
-		core.RunSkipped: {dash, dim},
-	}
 }
 
 type look struct {

@@ -19,11 +19,10 @@ import (
 // Config is the whole configuration file. A missing or empty file is valid:
 // every setting has a working default, except that there are no agents to start.
 type Config struct {
-	Database  Database  `toml:"database"`
-	Server    Server    `toml:"server"`
-	Scheduler Scheduler `toml:"scheduler"`
-	TUI       TUI       `toml:"tui"`
-	Launch    Launch    `toml:"launch"`
+	Database Database `toml:"database"`
+	Server   Server   `toml:"server"`
+	TUI      TUI      `toml:"tui"`
+	Launch   Launch   `toml:"launch"`
 }
 
 type Database struct {
@@ -33,11 +32,6 @@ type Database struct {
 type Server struct {
 	Addr  string `toml:"addr"`
 	Token string `toml:"token"`
-}
-
-type Scheduler struct {
-	Enabled  bool   `toml:"enabled"`
-	Timezone string `toml:"timezone"`
 }
 
 type TUI struct {
@@ -86,13 +80,6 @@ addr = "127.0.0.1:7777"
 # Required if addr is anything other than this machine.
 token = ""
 
-[scheduler]
-# Turn off to stop every routine from firing.
-enabled = true
-# Default time zone for new routines, such as "Europe/Paris".
-# "Local" uses this machine's time zone.
-timezone = "Local"
-
 [tui]
 # How often the terminal UI re-reads the database.
 refresh = "1s"
@@ -137,11 +124,10 @@ O = "opencode"
 
 func defaults() Config {
 	return Config{
-		Database:  Database{Path: "~/.local/share/agenda/agenda.db"},
-		Server:    Server{Addr: "127.0.0.1:7777"},
-		Scheduler: Scheduler{Enabled: true, Timezone: "Local"},
-		TUI:       TUI{Refresh: Duration(time.Second), Theme: "auto", Animations: true},
-		Launch:    Launch{Max: 4, Tmux: "tmux", Resume: true},
+		Database: Database{Path: "~/.local/share/agenda/agenda.db"},
+		Server:   Server{Addr: "127.0.0.1:7777"},
+		TUI:      TUI{Refresh: Duration(time.Second), Theme: "auto", Animations: true},
+		Launch:   Launch{Max: 4, Tmux: "tmux", Resume: true},
 	}
 }
 
@@ -165,8 +151,12 @@ func Load(path string) (Config, error) {
 		return c, fmt.Errorf("%s: %w", path, err)
 	}
 	unknown := slices.DeleteFunc(meta.Undecoded(), func(k toml.Key) bool {
-		// "agenda init" used to write this setting, so many files still have it.
-		return k.String() == "launch.rex"
+		// "agenda init" used to write these settings, so many files still have them.
+		switch k.String() {
+		case "launch.rex", "scheduler", "scheduler.enabled", "scheduler.timezone":
+			return true
+		}
+		return false
 	})
 	if len(unknown) > 0 {
 		return c, fmt.Errorf("%s: unknown setting %q", path, unknown[0].String())
@@ -196,9 +186,6 @@ func (c Config) validate() error {
 	}
 	if c.Server.Token == "" && !isLoopback(host) {
 		return fmt.Errorf("server.addr: %q is reachable from other machines, so server.token must be set", c.Server.Addr)
-	}
-	if _, err := time.LoadLocation(c.Scheduler.Timezone); err != nil {
-		return fmt.Errorf("scheduler.timezone: %w", err)
 	}
 	if time.Duration(c.TUI.Refresh) < 100*time.Millisecond {
 		return errors.New("tui.refresh: must be at least 100ms")

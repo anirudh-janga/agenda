@@ -23,7 +23,7 @@ func serve(t *testing.T, token string) *httptest.Server {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, err := Handler(Options{Store: store, Token: token, Version: "test", Timezone: "Asia/Tokyo",
+	h, err := Handler(Options{Store: store, Token: token, Version: "test",
 		Skills: os.DirFS("../../plugin/skills"), Log: slog.New(slog.DiscardHandler)})
 	if err != nil {
 		t.Fatal(err)
@@ -111,9 +111,6 @@ func TestStoryOverHTTP(t *testing.T) {
 	if plan["progress"] != "0 of 1 stories finished" {
 		t.Errorf("unexpected plan %v", plan)
 	}
-
-	in := worker.ok("check_inbox", object{"agent": "worker"})["messages"]
-	worker.ok("ack_messages", object{"agent": "worker", "message_ids": ids(in)})
 
 	brief := worker.ok("claim_story", object{"agent": "worker"})
 	st := brief["story"].(object)
@@ -206,24 +203,6 @@ func TestLinksAndAttributionOverHTTP(t *testing.T) {
 	ann.ok("set_repository", object{"plan_id": 1, "url": "git@github.com:o/other.git"})
 }
 
-func TestMessagesOverHTTP(t *testing.T) {
-	srv := serve(t, "")
-	ann, bob := connect(t, srv.URL+"/mcp?agent=ann"), connect(t, srv.URL+"/mcp?agent=bob")
-	if out := ann.ok("send_message", object{"to": "bbo", "subject": "s", "body": "b"}); out["warning"] == nil {
-		t.Error("no warning about an unknown recipient")
-	}
-	go ann.CallTool(context.Background(), &mcp.CallToolParams{Name: "send_message", Arguments: object{"to": "bob", "subject": "hi", "body": "b"}})
-	list := bob.ok("check_inbox", object{"wait_seconds": 20})["messages"]
-	if len(ids(list)) != 1 {
-		t.Fatalf("unexpected inbox %v", list)
-	}
-	bob.ok("ack_messages", object{"message_ids": ids(list), "note": "seen"})
-	last := ann.ok("list_messages", object{"limit": 1})["messages"].([]any)[0].(object)
-	if last["ack_note"] != "seen" {
-		t.Errorf("the sender cannot see the ack: %v", last)
-	}
-}
-
 func TestIdentityIsRequired(t *testing.T) {
 	srv := serve(t, "")
 	connect(t, srv.URL+"/mcp").refused("list_plans", nil, "say who you are")
@@ -260,27 +239,6 @@ func TestHTTPGuards(t *testing.T) {
 		t.Errorf("cross-origin: %d", got)
 	}
 }
-
-func TestRoutinesOverHTTP(t *testing.T) {
-	c := connect(t, serve(t, "").URL+"/mcp?agent=ann")
-	c.refused("create_routine", object{"name": "n", "schedule": "whenever", "to": "bob", "prompt": "p"}, "schedule")
-	r := c.ok("create_routine", object{"name": "standup", "schedule": "0 9 * * *", "to": "bob", "prompt": "Report"})
-	if next, _ := r["next_run"].(string); r["timezone"] != "Asia/Tokyo" || !strings.Contains(next, "T09:00:00+09:00") {
-		t.Errorf("unexpected routine %v", r)
-	}
-	id := object{"routine_id": r["id"]}
-	c.ok("run_routine", id)
-	in := c.ok("check_inbox", object{"agent": "bob"})["messages"].([]any)
-	if len(in) != 1 || in[0].(object)["subject"] != "Routine: standup" {
-		t.Errorf("unexpected inbox %v", in)
-	}
-	if r := c.ok("edit_routine", object{"routine_id": r["id"], "paused": true}); r["paused"] != true || r["next_run"] != nil {
-		t.Errorf("not paused: %v", r)
-	}
-	c.ok("delete_routine", id)
-	c.refused("run_routine", id, "no routine")
-}
-
 func TestWaveEditingAndMovingOverHTTP(t *testing.T) {
 	ann := connect(t, serve(t, "").URL+"/mcp?agent=ann")
 	s := func(title string) object {

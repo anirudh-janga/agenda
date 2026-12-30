@@ -20,9 +20,6 @@ type Stats struct {
 	Tools   []Tally // most called first
 	Callers []Tally // agents, the busiest first
 	Days    []Tally // the latest days that had calls, newest first
-
-	Sent    int // messages
-	Unacked int // of those, the ones that nobody confirmed yet
 }
 
 // statsDays is how many days Stats lists.
@@ -36,7 +33,7 @@ func (s *Store) CountCall(ctx context.Context, agent, tool string, refused bool)
 	return err
 }
 
-// Stats counts tool calls and messages.
+// Stats counts tool calls.
 func (s *Store) Stats(ctx context.Context) (*Stats, error) {
 	st := &Stats{}
 	err := s.read(ctx, func(tx *sql.Tx) error {
@@ -51,10 +48,8 @@ func (s *Store) Stats(ctx context.Context) (*Stats, error) {
 		if st.Callers, err = tallies(tx, "SELECT agent, SUM(calls) AS n, SUM(refused) FROM tool_calls GROUP BY agent ORDER BY n DESC, agent"); err != nil {
 			return err
 		}
-		if st.Days, err = tallies(tx, "SELECT day, SUM(calls), SUM(refused) FROM tool_calls GROUP BY day ORDER BY day DESC LIMIT ?", statsDays); err != nil {
-			return err
-		}
-		return tx.QueryRow("SELECT COUNT(*), COUNT(*) FILTER (WHERE acked_at IS NULL) FROM messages").Scan(&st.Sent, &st.Unacked)
+		st.Days, err = tallies(tx, "SELECT day, SUM(calls), SUM(refused) FROM tool_calls GROUP BY day ORDER BY day DESC LIMIT ?", statsDays)
+		return err
 	})
 	if err != nil {
 		return nil, err

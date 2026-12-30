@@ -373,7 +373,7 @@ func (s *Store) CreatePlan(ctx context.Context, actor string, n NewPlan) (*Plan,
 			return 0, err
 		}
 		if status == PlanActive {
-			return id, s.announceWave(tx, id, true)
+			return id, s.checkReadyForPerson(tx, id)
 		}
 		return id, nil
 	})
@@ -480,14 +480,13 @@ func (s *Store) SetPlanStatus(ctx context.Context, actor string, planID int64, s
 		if err := s.setPlanStatus(tx, planID, actor, status); err != nil || status != PlanActive {
 			return planID, err
 		}
-		return planID, s.announceWave(tx, planID, true)
+		return planID, s.checkReadyForPerson(tx, planID)
 	})
 }
 
-// announceWave tells agents that a plan's current wave has stories to claim:
-// everyone when the plan starts, and after that only those who worked on it. If
-// the wave only waits for the person, it records that instead.
-func (s *Store) announceWave(tx *sql.Tx, planID int64, everyone bool) error {
+// checkReadyForPerson records that the plan's current wave is ready for the
+// person if it only waits for human checks.
+func (s *Store) checkReadyForPerson(tx *sql.Tx, planID int64) error {
 	p, err := loadPlan(tx, planID)
 	if err != nil {
 		return err
@@ -495,26 +494,7 @@ func (s *Store) announceWave(tx *sql.Tx, planID int64, everyone bool) error {
 	if w := p.CurrentWave(); p.State(w) == WaveValidating {
 		return s.readyForPerson(tx, p, w)
 	}
-	agents, err := s.recentAgents(tx)
-	if err != nil {
-		return err
-	}
-	if !everyone {
-		involved := map[string]bool{}
-		if err := query(tx, func(r *sql.Rows) error {
-			var name string
-			err := r.Scan(&name)
-			involved[name] = true
-			return err
-		}, "SELECT DISTINCT actor FROM activity WHERE plan_id = ? AND story_id IS NOT NULL", planID); err != nil {
-			return err
-		}
-		agents = slices.DeleteFunc(agents, func(name string) bool { return !involved[name] })
-	}
-	w := p.CurrentWave()
-	closed, total := w.Progress()
-	return s.notify(tx, planID, 0, fmt.Sprintf("Wave %d %q is open", w.Position, w.Title),
-		fmt.Sprintf("Plan %d %q has %d stories left in this wave. Claim the next one if you are free.", p.ID, p.Title, total-closed), agents...)
+	return nil
 }
 
 func (s *Store) setPlanStatus(tx *sql.Tx, planID int64, actor, status string) error {

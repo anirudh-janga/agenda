@@ -26,7 +26,6 @@ import (
 	"github.com/anirudh-janga/agenda/internal/launch"
 	"github.com/anirudh-janga/agenda/internal/logfile"
 	"github.com/anirudh-janga/agenda/internal/mcpserver"
-	"github.com/anirudh-janga/agenda/internal/scheduler"
 	"github.com/anirudh-janga/agenda/internal/tui"
 )
 
@@ -54,8 +53,8 @@ is open.
 Commands:
   start         Attach to agenda's tmux session, or create it with smug in
                 the current folder
-  serve         Run the MCP server and the routines without the UI, to keep
-                them going when the UI is closed
+  serve         Run the MCP server without the UI, to keep it going when the UI
+                is closed
   start [plan|wave|story|task] ID...
                 Open a tmux window with an agent for each story that is ready
                 in the plan or wave, for the story, or for only the task
@@ -218,7 +217,7 @@ func serveOn(ctx context.Context, c config.Config, store *core.Store, l net.List
 	log := slog.New(slog.NewMultiHandler(append(also,
 		slog.NewJSONHandler(file, &slog.HandlerOptions{Level: slog.LevelDebug}))...))
 	handler, err := mcpserver.Handler(mcpserver.Options{Store: store, Token: c.Server.Token,
-		Version: version(), Timezone: c.Scheduler.Timezone, Skills: skills(), Log: log})
+		Version: version(), Skills: skills(), Log: log})
 	if err != nil {
 		return err
 	}
@@ -228,11 +227,6 @@ func serveOn(ctx context.Context, c config.Config, store *core.Store, l net.List
 	defer background.Wait() // before the log and the store close
 	defer cancel()
 	background.Go(func() { launch.New(store, c.Launch).Run(ctx, log) })
-	if c.Scheduler.Enabled {
-		background.Go(func() { scheduler.Run(ctx, store, log) })
-	} else {
-		log.Warn("routines are off: scheduler.enabled is false")
-	}
 	if err := mcpserver.Serve(ctx, l, handler, log); err != nil {
 		log.Error("the server failed", "error", err)
 		return err
