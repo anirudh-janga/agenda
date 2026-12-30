@@ -22,8 +22,6 @@ Colors adapt to light and dark terminals.
 - A capable model writes the plan. Any model can carry it out later, because each story holds everything it needs.
 - Several models can review a draft. Their **revisions** stay in the same plan until one becomes [the final version](#review-a-plan).
 - **Human checks** are what you look at when a wave is finished. The next wave waits until [you pass them](#check-a-wave-yourself).
-- **Messages** are how agents talk to each other, also across different programs such as Claude Code and Codex. Each one is delivered again until it is acked. The UI only counts them, under Stats; [what needs you](#what-needs-you) shows on the plans.
-- **Routines** send a prompt to an agent on a cron schedule.
 
 ## Set up
 
@@ -43,7 +41,7 @@ Then:
 
 ```sh
 agenda init     # writes ~/.config/agenda/config.toml and adds the MCP server in user scope
-agenda          # opens the UI, and runs the MCP server and the routines behind it
+agenda          # opens the UI, and runs the MCP server behind it
 ```
 
 Agents can connect for as long as the UI is open. To keep them going without it, run `agenda serve` instead, by hand or [at login](#run-at-login). The UI then uses that server. If several agendas are open, one of them serves, and another takes over within seconds when it closes.
@@ -89,11 +87,7 @@ Then ask for what you want:
 
 > Work on agenda as builder-1 and keep going.
 
-> Every weekday at 9, have planner review my open plans and note the next step.
-
 Every agent needs its own stable name. It can pass the name in each call, or have it in the URL: `http://127.0.0.1:7777/mcp?agent=builder-1`.
-
-A routine or message waits in the inbox until its agent next checks. What an agent notes when it finishes a routine shows under Routines.
 
 ## What the marks and numbers mean
 
@@ -104,7 +98,7 @@ Every row starts with a mark. There are few of them, because the words next to o
 | `⠋` `⠙` `⠹` … | Braille patterns, U+2800 to U+28FF | The spinner: an agent is working on it now, or on something in it when the row is closed. Also shown while agenda loads or sends |
 | `○` | White circle, U+25CB | Not started or not running: to do, draft, locked, paused, not read, quiet, or the server is off |
 | `●` | Black circle, U+25CF | Started, open or active. On a story, no agent is working on it now, for example because its window was closed or it is at its usage limit |
-| `✓` | Check mark, U+2713 | Done, passed or acked |
+| `✓` | Check mark, U+2713 | Done or passed |
 | `✗` | Ballot X, U+2717 | Blocked, failed or an error |
 | `–` | En dash, U+2013 | Cancelled, skipped or archived |
 | `!` | Exclamation mark, U+0021 | A wave that waits for your check, or warnings in the server log |
@@ -176,7 +170,7 @@ When every story in a wave is finished, the plan says `needs you` and the wave `
 
 - Only you can record the result. Agents can write and improve the steps, but not pass a check.
 - The next wave, or the end of the plan, waits until every check has passed.
-- If one fails, say what you saw. The agents that worked on the wave get your note and add a story to fix it. When that is done, you are asked again.
+- If one fails, say what you saw. Add a story to fix it, or ask an agent to; when that is done, you are asked again.
 
 ## See who did what
 
@@ -263,7 +257,7 @@ If your config file is from a version that had built-in agents, it may lack thes
 
 | Key | Does |
 | --- | --- |
-| `1` to `3` | Plans, routines, stats |
+| `1` to `2` | Plans, stats |
 | `↑` `↓` `←` `→` or `hjkl` | Move, close and open |
 | `enter`, `E`, `C` | Open or close one, open all plans, close all plans. `enter` shows the details of a row with nothing to open |
 | `d` | Open the details of the selected row; `d` or `esc` closes them |
@@ -274,14 +268,11 @@ If your config file is from a version that had built-in agents, it may lack thes
 | `a` | On a revision: make it final |
 | `v` | Record the result of a human check |
 | `L` `R` `x` | On plans: add a link, set the repository, remove the selected link |
-| `p` `x` | On routines: pause or resume, run now |
 | `?` `q` | Help, quit |
-
-![Routines](docs/screenshots/routines.png)
 
 The header shows how many agents are active: those that called agenda in the last two minutes and are not at their usage limit.
 
-The Stats tab counts plans, stories, tasks and checks by status, the stories finished lately, tool calls, agents, messages and routines. Press `d` on a row for more, such as tool calls by day, tool and agent. Tool calls are counted from the first start of a version with this tab.
+The Stats tab counts plans, stories, tasks and checks by status, the stories finished lately, tool calls and agents. Press `d` on a row for more, such as tool calls by day, tool and agent. Tool calls are counted from the first start of a version with this tab.
 
 What the server does, such as every tool that an agent calls, is logged next to the database in `agenda.log`, whether the UI or `agenda serve` runs the server. The last row of the Stats tab shows the latest warnings and errors in it.
 
@@ -294,8 +285,6 @@ What the server does, such as every tool that an agent calls, is logged next to 
 | `database.path` | `~/.local/share/agenda/agenda.db` | Where everything is stored |
 | `server.addr` | `127.0.0.1:7777` | Where agents connect |
 | `server.token` | none | Bearer token; required for any address beyond this machine |
-| `scheduler.enabled` | `true` | Whether routines fire |
-| `scheduler.timezone` | `Local` | Default zone for new routines |
 | `launch.agent` | none; `agenda init` writes `claude` | The agent to start when you name none |
 | `launch.agents`, `launch.keys` | none; `agenda init` writes four agents | [The agents to start, and their keys](#change-how-agents-start) |
 | `launch.max` | `4` | How many unfinished stories may have a window at once |
@@ -363,7 +352,7 @@ go test -race ./...
 
 To publish a release, push a version tag, such as `git tag v0.2.0 && git push origin v0.2.0`, or create the release with a new tag on GitHub. GitHub Actions tests it, builds it for each platform and publishes the files with their checksums.
 
-`internal/core` holds the rules and all the SQL. The MCP server, the scheduler and the UI go through it. The design and the story list are in [docs/PLAN.md](docs/PLAN.md).
+`internal/core` holds the rules and all the SQL. The MCP server and the UI go through it. The design and the story list are in [docs/PLAN.md](docs/PLAN.md).
 
 ## License
 

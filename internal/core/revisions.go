@@ -224,32 +224,14 @@ func (s *Store) FinalizePlan(ctx context.Context, actor string, planID int64, f 
 				return 0, err
 			}
 		}
-		people := []string{p.CreatedBy}
-		for _, r := range p.Revisions {
-			people = append(people, r.Author)
-		}
 		r, err := s.addRevision(tx, p, actor, f.Summary, content, true)
 		if err != nil {
 			return 0, err
 		}
-		subject := fmt.Sprintf("Plan %d is final", planID)
-		body := fmt.Sprintf("%s settled %q with revision %d:\n%s", actor, content.Title, r.Number, f.Summary)
 		return planID, errors.Join(
 			s.touchPlan(tx, planID),
-			s.log(tx, planID, 0, actor, "plan_finalized", fmt.Sprintf("Made revision %d final", r.Number)),
-			s.notifyOthers(tx, actor, planID, subject, body, people))
+			s.log(tx, planID, 0, actor, "plan_finalized", fmt.Sprintf("Made revision %d final", r.Number)))
 	})
-}
-
-// notifyOthers tells the agents among names, except the actor.
-func (s *Store) notifyOthers(tx *sql.Tx, actor string, planID int64, subject, body string, names []string) error {
-	var to []string
-	for _, name := range names {
-		if name != actor {
-			to = append(to, name)
-		}
-	}
-	return s.notify(tx, planID, 0, subject, body, to...)
 }
 
 // keepOriginal stores the draft as revision 1, unless that has been done.
@@ -303,7 +285,6 @@ func replaceContent(tx *sql.Tx, planID int64, n *NewPlan) error {
 	const stories = "(SELECT s.id FROM stories s JOIN waves w ON w.id = s.wave_id WHERE w.plan_id = ?)"
 	for _, q := range []string{
 		"UPDATE activity SET story_id = NULL WHERE story_id IN " + stories,
-		"UPDATE messages SET story_id = NULL WHERE story_id IN " + stories,
 		// The same address may already be linked to the plan itself.
 		"UPDATE OR IGNORE links SET story_id = NULL WHERE story_id IN " + stories,
 		"DELETE FROM links WHERE story_id IN " + stories,

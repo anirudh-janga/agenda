@@ -20,7 +20,6 @@ over months.
  ┌──────────────┐            ┌──────────────┐
  │ server       │            │ TUI          │
  │ MCP tools    │            └──────┬───────┘
- │ scheduler    │                   │
  └──────┬───────┘                   │
         └────────► core rules ◄─────┘
                        │
@@ -35,7 +34,6 @@ agenda has the address serves; a UI that finds it taken waits to take over.
 | `internal/config` | Load and validate the TOML file, resolve paths |
 | `internal/core` | The rules and the database. The only package that writes SQL |
 | `internal/mcpserver` | Turns MCP tool calls into core operations |
-| `internal/scheduler` | Fires routines when they are due |
 | `internal/logfile` | Keeps the server's log in a file; the TUI shows the problems in it |
 | `internal/tui` | Reads core, draws it, sends the few human actions |
 
@@ -43,7 +41,7 @@ agenda has the address serves; a UI that finds it taken waits to take over.
 
 1. **Tools are intentions, not tables.** An agent calls `create_plan` with the
    whole tree, or `claim_story` and gets a full brief. It never inserts a row.
-2. **Rules live in core.** Gates apply equally to MCP, the TUI and the scheduler.
+2. **Rules live in core.** Gates apply equally to MCP and the TUI.
 3. **Waves are ordered.** Stories in one wave can be worked on in parallel. The
    next wave opens when every story in the current one is done or cancelled.
 4. **Done has to be earned.** A story needs its tasks finished and every
@@ -51,21 +49,13 @@ agenda has the address serves; a UI that finds it taken waits to take over.
    its post-success checks also pass. A failed check sends it back to work.
 5. **Drafts are inert.** Nothing can be claimed until a plan is activated, by an
    agent tool or by you in the TUI.
-6. **Messages are per recipient and need an ack.** A broadcast becomes one row
-   per agent, so every row shows sent, read or acked. An unacked message keeps
-   coming back, so a crashed agent does not lose work. Messages are only between
-   agents, whatever program each runs in. What needs you is state of the plan and
-   shows there: drafts, blocked stories, lost agents and human checks.
-7. **Routines are messages on a timer.** When one is due, agenda sends its
-   prompt to an agent's inbox. The agent's normal loop picks it up. agenda does
-   not start agent processes itself.
-8. **Reserved names.** `agenda` is the system and `user` is you.
-9. **Planner and worker are different.** A capable model writes the plan. Any
+6. **Reserved names.** `agenda` is the system and `user` is you.
+7. **Planner and worker are different.** A capable model writes the plan. Any
    model may carry it out, perhaps months later and with no memory of the
    planning. So a story must stand alone: `details` is required, `context` is
    shared by the whole plan, and claiming a story returns all of it at once,
    with the notes earlier workers left.
-10. **Local by default.** The server binds to loopback. Any other address needs a
+8. **Local by default.** The server binds to loopback. Any other address needs a
    token in the config.
 
 ### Status
@@ -74,7 +64,6 @@ agenda has the address serves; a UI that finds it taken waits to take over.
 - **Story**: `todo → in_progress → verifying → done`, plus `blocked`, `cancelled`
 - **Check**: `pending → passed | failed`
 - **Task**: `todo → doing → done`, plus `skipped`
-- **Message**: `sent → read → acked`
 
 ## Wave 1: Foundation
 
@@ -105,19 +94,10 @@ agenda has the address serves; a UI that finds it taken waits to take over.
 
 ## Wave 2: Agents
 
-### 2.1 Messages
-**Goal:** agents, you and agenda can talk, and the sender can see it was read.
-- Accept: direct, broadcast and reply messages
-- Accept: unacked messages are redelivered; only the recipient can ack
-- Accept: agenda announces blocked stories, newly opened waves and finished plans
-- Accept: a message to `agenda` gets an automatic answer
-- Post-success: two agents hold a conversation across a restart
-
-### 2.2 MCP server
+### 2.1 MCP server
 **Goal:** everything above is available to any MCP client over HTTP.
-- Accept: high-level tools for planning, execution, messages and overview
+- Accept: high-level tools for planning, execution and overview
 - Accept: identity comes from `?agent=name` or a tool argument
-- Accept: inbox checks can wait for a message, so loops are cheap
 - Accept: rule violations come back as tool errors an agent can act on
 - Accept: server instructions teach the protocol
 - Post-success: a real MCP client over real HTTP completes a story
@@ -140,36 +120,16 @@ agenda has the address serves; a UI that finds it taken waits to take over.
 
 ### 3.2 Stats and what needs you
 **Goal:** see at a glance how things are going and where you are needed.
-- Accept: Stats counts messages by acked or waiting; the conversation itself is
-  for agents, through the tools
 - Accept: what needs you is counted on Plans
 - Accept: Stats lists agents with last-seen time and how many stories they hold
 - Accept: activating, pausing and unblocking are left to agents, without keys in the UI
-- Post-success: send and ack over MCP, see the counts change
-
-## Wave 4: Routines
-
-### 4.1 Scheduler
-**Goal:** recurring work reaches the right agent on time.
-- Accept: cron expressions with a time zone, validated when created
-- Accept: after downtime a missed routine fires once, not once per missed slot
-- Accept: no pile-up: a run is skipped while the previous one is unacked
-- Accept: two schedulers never fire the same run twice
-- Accept: tools to create, change, list, delete and run now
-- Post-success: a routine fires on the clock and an agent acks it
-
-### 4.2 Routines view
-**Goal:** see what runs, when, and whether it was picked up.
-- Accept: schedule, next run, recipient and run history
-- Accept: pause, resume and run now from the TUI
-- Post-success: run one from the TUI and see it reach the agent
 
 ## Wave 5: Ready for daily use
 
 ### 5.1 Plugin for any agent harness
 **Goal:** installing one plugin gives an agent the MCP connection and the skills
 to use it well, whichever harness it runs in.
-- Accept: one skill per level: plan, wave, story and task, plus messages and routines
+- Accept: one skill per level: plan, wave, story and task
 - Accept: skills use the open `SKILL.md` format and name no particular harness
 - Accept: the MCP server is registered by the plugin
 - Accept: a harness without plugin support can still use the same files, and any

@@ -149,7 +149,6 @@ type app struct {
 // data is one consistent-enough picture of the database.
 type data struct {
 	plans    []*core.Plan
-	routines []*core.Routine
 	agents   []*core.Agent
 	windows  []*core.Window
 	activity []*core.Activity
@@ -179,12 +178,11 @@ type doneMsg struct {
 	err    error
 }
 
-// activeFor is how recently an agent must have called to count as active. It
-// is longer than an agent waits on its inbox.
+// activeFor is how recently an agent must have called to count as active.
 const activeFor = 2 * time.Minute
 
 func newApp(ctx context.Context, o Options) *app {
-	a := &app{Options: o, ctx: ctx, screens: []screen{newPlans(), routines{}, stats{}}}
+	a := &app{Options: o, ctx: ctx, screens: []screen{newPlans(), stats{}}}
 	a.lists = make([]list, len(a.screens))
 	return a
 }
@@ -240,9 +238,6 @@ func (a *app) load() tea.Cmd {
 		}
 		m.about = about
 		if m.plans, m.err = store.Plans(ctx, core.PlanDraft, core.PlanActive, core.PlanPaused, core.PlanDone, core.PlanArchived); m.err != nil {
-			return m
-		}
-		if m.routines, m.err = store.Routines(ctx); m.err != nil {
 			return m
 		}
 		if m.agents, m.err = store.Agents(ctx); m.err != nil {
@@ -692,7 +687,6 @@ const helpText = `
    s                 start agents on a plan, wave, story or task
 {starts}
    o                 go to the tmux window of a story
-   p  x              on routines: pause or resume, run now
    z                 zen mode: show only active plans, or all of them
 
  Moving
@@ -703,7 +697,7 @@ const helpText = `
    g  G              first and last
    PgUp PgDn         one page
    d                 open the details; d or esc closes them
-   1 to 3            switch screens
+   1 to 2            switch screens
 
  Marks
    ⠹ an agent is working on it now

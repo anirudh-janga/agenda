@@ -128,12 +128,6 @@ func (s *Store) claim(tx *sql.Tx, agent string, storyID int64, takeOver bool) (*
 	if err := s.log(tx, plan.ID, storyID, agent, "story_claimed", text); err != nil {
 		return nil, err
 	}
-	if st.Assignee != agent {
-		if err := s.notify(tx, plan.ID, storyID, fmt.Sprintf("Story %d was taken over", storyID),
-			fmt.Sprintf("%s now holds %q. Stop working on it.", agent, st.Title), st.Assignee); err != nil {
-			return nil, err
-		}
-	}
 	if b, _, err = loadBrief(tx, storyID); err != nil {
 		return nil, err
 	}
@@ -271,15 +265,7 @@ func (s *Store) BlockStory(ctx context.Context, agent string, storyID int64, rea
 		if _, err := tx.Exec("UPDATE stories SET status = 'blocked', blocked_reason = ? WHERE id = ?", reason, storyID); err != nil {
 			return err
 		}
-		var planner string
-		if err := tx.QueryRow("SELECT created_by FROM plans WHERE id = ?", b.PlanID).Scan(&planner); err != nil {
-			return err
-		}
-		return errors.Join(
-			s.log(tx, b.PlanID, storyID, agent, "story_blocked", reason),
-			// From the agent rather than agenda, so that a reply reaches it.
-			s.tell(tx, agent, b.PlanID, storyID, fmt.Sprintf("Story %d is blocked", storyID),
-				fmt.Sprintf("I cannot go on with %q:\n%s", b.Story.Title, reason), planner))
+		return s.log(tx, b.PlanID, storyID, agent, "story_blocked", reason)
 	})
 }
 
@@ -298,9 +284,6 @@ func (s *Store) ReleaseStory(ctx context.Context, actor string, storyID int64, r
 		if _, err := tx.Exec("UPDATE stories SET status = 'todo', assignee = '', blocked_reason = '' WHERE id = ?", storyID); err != nil {
 			return err
 		}
-		if err := s.notifyHolder(tx, actor, b, "released", reason); err != nil {
-			return err
-		}
 		return s.log(tx, b.PlanID, storyID, actor, "story_released", reason)
 	})
 }
@@ -314,20 +297,8 @@ func (s *Store) CancelStory(ctx context.Context, actor string, storyID int64, re
 		if err := refuseUnderReview(tx, b.PlanID); err != nil {
 			return err
 		}
-		if err := s.notifyHolder(tx, actor, b, "cancelled", reason); err != nil {
-			return err
-		}
 		return s.closeStory(tx, actor, b, StoryCancelled, reason)
 	})
-}
-
-// notifyHolder tells the agent holding a story what somebody else did to it.
-func (s *Store) notifyHolder(tx *sql.Tx, actor string, b *Brief, what, reason string) error {
-	if b.Story.Assignee == actor {
-		return nil
-	}
-	return s.notify(tx, b.PlanID, b.Story.ID, fmt.Sprintf("Story %d was %s", b.Story.ID, what),
-		fmt.Sprintf("%s %s %q:\n%s", actor, what, b.Story.Title, reason), b.Story.Assignee)
 }
 
 // StoryEdit changes a story's definition. Nil and empty fields are left alone.
@@ -473,21 +444,13 @@ func (s *Store) closeStory(tx *sql.Tx, actor string, b *Brief, status, text stri
 func (s *Store) advance(tx *sql.Tx, plan *Plan, from *Wave) error {
 	next := plan.CurrentWave()
 	if next == nil {
-		return errors.Join(
-			s.setPlanStatus(tx, plan.ID, System, PlanDone),
-			s.notify(tx, plan.ID, 0, fmt.Sprintf("Plan %d is done", plan.ID),
-				fmt.Sprintf("Every story in %q is finished.", plan.Title), plan.CreatedBy))
+		return s.setPlanStatus(tx, plan.ID, System, PlanDone)
 	}
 	if next.Position >= from.Position && plan.State(next) == WaveValidating {
 		return s.readyForPerson(tx, plan, next)
 	}
 	if next.Position > from.Position {
-		if err := s.log(tx, plan.ID, 0, System, "wave_opened", fmt.Sprintf("Wave %d %q is open", next.Position, next.Title)); err != nil {
-			return err
-		}
-		if plan.Status == PlanActive {
-			return s.announceWave(tx, plan.ID, false)
-		}
+		return s.log(tx, plan.ID, 0, System, "wave_opened", fmt.Sprintf("Wave %d %q is open", next.Position, next.Title))
 	}
 	return nil
 }

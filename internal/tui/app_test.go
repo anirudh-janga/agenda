@@ -398,27 +398,6 @@ func (h harness) typeText(s string) {
 	}
 }
 
-func TestStatsCountMessages(t *testing.T) {
-	h := start(t, 100, 40)
-	ctx := t.Context()
-	h.press("3")
-	h.see("Messages  0")
-	if _, err := h.Store.Send(ctx, "ann", core.NewMessage{To: "bob", Subject: "quick question", Body: "Are you stuck?"}); err != nil {
-		t.Fatal(err)
-	}
-	h.refresh()
-	h.see("Messages  1", "0 acked · 1 waiting")
-	in, err := h.Store.Inbox(ctx, "bob", 0)
-	if err != nil || len(in) != 1 {
-		t.Fatalf("unexpected inbox %+v, %v", in, err)
-	}
-	if err := h.Store.Ack(ctx, "bob", []int64{in[0].ID}, "all good"); err != nil {
-		t.Fatal(err)
-	}
-	h.refresh()
-	h.see("1 acked · 0 waiting")
-}
-
 func TestPlansShowWhatNeedsTheUser(t *testing.T) {
 	h := start(t, 100, 30)
 	draft := newPlan("Beta", "three")
@@ -472,36 +451,6 @@ func TestPlansAreLeftToAgents(t *testing.T) {
 	h.wellFormed()
 	h.press("d")
 	h.see("blocked")
-}
-
-func TestRoutineActions(t *testing.T) {
-	h := start(t, 120, 30)
-	h.press("2")
-	h.see("No routines yet")
-	if _, err := h.Store.CreateRoutine(t.Context(), "ann", core.NewRoutine{Name: "Review", Schedule: "0 9 * * 1-5",
-		Timezone: "Asia/Tokyo", To: "bob", Prompt: "Look at open plans"}); err != nil {
-		t.Fatal(err)
-	}
-	h.refresh()
-	h.see("Review", "next in", "to bob · 0 9 * * 1-5 · Asia/Tokyo")
-	h.press("d")
-	h.see("09:00 JST", "Look at open plans", "None yet")
-	h.press("x")
-	h.see("Sent to bob", "sent")
-	in, err := h.Store.Inbox(t.Context(), "bob", 0)
-	if err != nil || len(in) != 1 {
-		t.Fatalf("unexpected inbox %+v, %v", in, err)
-	}
-	if err := h.Store.Ack(t.Context(), "bob", []int64{in[0].ID}, "two are stuck"); err != nil {
-		t.Fatal(err)
-	}
-	h.refresh()
-	h.see("acked · two are stuck")
-	h.press("p")
-	h.see("Paused Review", "○ paused")
-	h.wellFormed()
-	h.press("p")
-	h.see("Resumed Review", "● next")
 }
 
 func TestColorsAreReadableOnALightBackground(t *testing.T) {
@@ -889,8 +838,8 @@ func TestKeysThatStartOneAgent(t *testing.T) {
 
 func TestStats(t *testing.T) {
 	h := start(t, 100, 40)
-	h.press("3")
-	h.see("Plans  0 · none yet", "Tool calls  0", "no recent problems", "Stats 1/10")
+	h.press("2")
+	h.see("Plans  0 · none yet", "Tool calls  0", "no recent problems", "Stats 1/8")
 
 	ctx := t.Context()
 	p := h.create(newPlan("Alpha", "one", "two", "three"))
@@ -954,7 +903,7 @@ func TestStatsShowProblemsInTheLog(t *testing.T) {
 	log := slog.New(slog.NewJSONHandler(f, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	log.Debug("tool called", "tool", "list_plans")
 	log.Warn("tool refused", "agent", "bob", "error", "evil\x1b[2J\nsecond line")
-	h.press("3", "G")
+	h.press("2", "G")
 	h.see("Server log · 1 warning")
 	h.press("d")
 	h.see("tool refused", "error=evil second line")
@@ -974,7 +923,7 @@ func TestTabsFitNextToTheAddress(t *testing.T) {
 	h := start(t, 80, 24)
 	h.Addr = "127.0.0.1:7777"
 	h.data.server = true
-	h.see("3 Stats", "● 127.0.0.1:7777")
+	h.see("2 Stats", "● 127.0.0.1:7777")
 	for range 12 { // a longer count needs the room
 		n := newPlan("Alpha", "one")
 		n.Activate = false
@@ -982,7 +931,7 @@ func TestTabsFitNextToTheAddress(t *testing.T) {
 	}
 	h.refresh()
 	h.data.server = true
-	h.see("Plans (12)", "3 Stats")
+	h.see("Plans (12)", "2 Stats")
 	h.wellFormed()
 }
 
@@ -1000,8 +949,8 @@ func TestHeaderCountsActiveAgents(t *testing.T) {
 	h.hide("active") // the server is off, so nobody can call
 	h.data.server = true
 	h.see("2 agents active ● 127.0.0.1:7777")
-	h.Update(tea.WindowSizeMsg{Width: 70, Height: 24})
-	h.see("3 Stats", "2 agents active ●")
+	h.Update(tea.WindowSizeMsg{Width: 55, Height: 24})
+	h.see("2 Stats", "2 agents active ●")
 	h.hide("● 127.0.0.1:7777")
 	h.wellFormed()
 

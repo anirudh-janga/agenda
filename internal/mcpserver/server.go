@@ -24,19 +24,16 @@ A plan has ordered waves, a wave has stories that can be done in parallel, and a
 
 Every plan has a code, such as MTP, and its stories are MTP-1, MTP-2 and so on. The person sees these in the UI, so use them when you talk to them. Tools take the numeric id.
 
-Use one stable, lowercase agent name in every call. Your claims and messages belong to it.
+Use one stable, lowercase agent name in every call. Your claims belong to it.
 
 When you start, call introduce_self with your program and model, so that your work is attributed.
 
 To work, repeat:
-1. check_inbox. Act on each message, then ack_messages. Messages come back until acked.
-2. claim_story. It returns a full brief. Calling it again returns the story you already hold.
-3. Do the work. Keep tasks current with update_tasks, and use add_note for decisions and lessons the next agent needs.
-4. record_checks with real evidence for every acceptance criterion, then complete_story. Attach the pull request or commits with add_link.
-5. Test the result in the real world and record the post-success checks. The story is done when they pass.
-If you cannot go on, use block_story and say what you need. Messages are only between agents, so this is also how you reach the person. With nothing to claim, call check_inbox with wait_seconds.
-
-Messages titled "Routine: ..." are recurring work. Do what they say, then ack with a note on the result.
+1. claim_story. It returns a full brief. Calling it again returns the story you already hold.
+2. Do the work. Keep tasks current with update_tasks, and use add_note for decisions and lessons the next agent needs.
+3. record_checks with real evidence for every acceptance criterion, then complete_story. Attach the pull request or commits with add_link.
+4. Test the result in the real world and record the post-success checks. The story is done when they pass.
+If you cannot go on, use block_story and say what you need; the person sees it on the story.
 
 To plan, use create_plan with the whole tree. Write each story for a capable worker who knows nothing about this conversation.
 
@@ -50,8 +47,6 @@ type Options struct {
 	Store   *core.Store
 	Token   string // required from clients when set
 	Version string
-	// Timezone is the default for new routines.
-	Timezone string
 	// Skills holds NAME/SKILL.md files, offered as prompts so that clients
 	// without plugin support can use them too.
 	Skills fs.FS
@@ -113,7 +108,7 @@ func Serve(ctx context.Context, l net.Listener, h http.Handler, log *slog.Logger
 		grace, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
 		if srv.Shutdown(grace) != nil {
-			srv.Close() // agents waiting on their inbox simply ask again
+			srv.Close()
 		}
 	}()
 	if err := srv.Serve(l); !errors.Is(err, http.ErrServerClosed) {

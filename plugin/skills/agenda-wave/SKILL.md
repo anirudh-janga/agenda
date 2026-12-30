@@ -36,7 +36,7 @@ Adding a story to an earlier wave locks the later ones again until it is done.
 Look at the open wave in `get_plan`:
 
 - **blocked**: read the reason in `get_story`. If you can remove the obstacle, do it, record what changed with `add_note`, then `release_story`. Do the same when the person gives you the answer, with their answer in the note.
-- **in_progress** or **verifying** for a long time: check the holder with `list_agents` and send it a message. If it has been gone for a while, claim the story by its ID with `take_over`.
+- **in_progress** or **verifying** for a long time: check the holder with `list_agents`. If it has been gone for a while, claim the story by its ID with `take_over`.
 - **todo**: nobody is working. Claim one or tell the person.
 
 ## Human checks
@@ -52,7 +52,7 @@ The person is asked when every story in the wave is finished, and the next wave 
 
 Plans are written before the result exists. Before you finish the last story of a wave, try the setup and teardown yourself, and correct them with `edit_human_check`.
 
-You cannot record the result, and must not ask the person to skip it. If a check fails, you get a message with what they saw. Fix it with a new story in that wave (`add_stories`), and the person is asked again when it is done.
+You cannot record the result, and must not ask the person to skip it. If a check fails, read their note in `get_plan`, fix it with a new story in that wave (`add_stories`), and the person is asked again when it is done.
 
 ## Closing a wave
 

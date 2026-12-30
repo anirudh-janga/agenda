@@ -10,7 +10,6 @@ require (
 	github.com/charmbracelet/x/ansi v0.12.2
 	github.com/charmbracelet/x/term v0.2.2
 	github.com/modelcontextprotocol/go-sdk v1.9.1
-	github.com/robfig/cron/v3 v3.0.1
 	modernc.org/sqlite v1.64.0
 )
 

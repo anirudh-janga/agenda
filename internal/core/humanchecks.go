@@ -192,13 +192,7 @@ func (s *Store) RecordHumanCheck(ctx context.Context, id int64, passed bool, not
 			return 0, err
 		}
 		if !passed {
-			to := []string{p.CreatedBy}
-			for _, st := range w.Stories {
-				to = append(to, st.Assignee)
-			}
-			return p.ID, s.notify(tx, p.ID, 0, fmt.Sprintf("Wave %d failed a human check", w.Position),
-				fmt.Sprintf("The person looked at %q and it did not pass:\n%s\n\nAdd a story to wave %d (ID %d) that fixes it, unless somebody already has. They will check again when it is done.",
-					c.Title, note, w.Position, w.ID), to...)
+			return p.ID, nil
 		}
 		if p, err = loadPlan(tx, p.ID); err != nil {
 			return 0, err

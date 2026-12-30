@@ -39,6 +39,6 @@ Some checks take time or need the person. For those that need the person, ask in
 
 ## If you cannot go on
 
-Call `block_story` with what you tried and what you need, as a question that can be answered. The story is marked as needing the person, the planner gets a message, and you are free to take another story. When the answer arrives in your inbox, claim the story again by its ID.
+Call `block_story` with what you tried and what you need, as a question that can be answered. The story is marked as needing the person, and you are free to take another story. Once the obstacle is cleared, claim the story again by its ID.
 
 If you have to stop for another reason, `add_note` with where you got to, then `release_story` so someone else can continue.

@@ -22,16 +22,14 @@ const (
 
 // The rows of the stats screen.
 const (
-	statPlans    = "plans"
-	statStories  = "stories"
-	statTasks    = "tasks"
-	statChecks   = "checks"
-	statPace     = "pace"
-	statCalls    = "calls"
-	statAgents   = "agents"
-	statMessages = "messages"
-	statRoutines = "routines"
-	statLog      = "log"
+	statPlans   = "plans"
+	statStories = "stories"
+	statTasks   = "tasks"
+	statChecks  = "checks"
+	statPace    = "pace"
+	statCalls   = "calls"
+	statAgents  = "agents"
+	statLog     = "log"
 )
 
 // The order in which statuses are listed.
@@ -239,17 +237,6 @@ func (stats) rows(a *app) []row {
 	}
 	add(&rows, statAgents, fmt.Sprintf("Agents  %d", len(a.data.agents)),
 		dots(fmt.Sprintf("%d active", a.activeAgents()), fmt.Sprintf("%d holding stories", holding)))
-	add(&rows, statMessages, fmt.Sprintf("Messages  %d", s.Sent),
-		dots(fmt.Sprintf("%d acked", s.Sent-s.Unacked), fmt.Sprintf("%d waiting", s.Unacked)))
-
-	paused := 0
-	for _, r := range a.data.routines {
-		if r.Paused {
-			paused++
-		}
-	}
-	add(&rows, statRoutines, fmt.Sprintf("Routines  %d", len(a.data.routines)),
-		dots(fmt.Sprintf("%d scheduled", len(a.data.routines)-paused), fmt.Sprintf("%d paused", paused)))
 
 	errors, warnings := 0, 0
 	for _, e := range a.data.problems {
@@ -414,23 +401,6 @@ func (stats) detail(a *app, key string, d *doc) {
 		for _, ag := range a.data.agents {
 			mark, status := agentState(a, ag)
 			d.entry(mark, ag.Name, ansi.Strip(status), "seen "+ago(ag.LastSeen, a.now), "holding "+count(len(ag.Stories), "story"))
-		}
-	case statMessages:
-		d.text(bold, "Messages")
-		d.heading("By state")
-		d.chart([]meter{{name: "acked", n: s.Sent - s.Unacked, style: green}, {name: "waiting", n: s.Unacked, style: yellow}})
-	case statRoutines:
-		d.text(bold, "Routines")
-		d.heading("Next runs")
-		if len(a.data.routines) == 0 {
-			d.text(dim, "No routines yet")
-		}
-		for _, r := range a.data.routines {
-			if r.Paused {
-				d.entry(yellow.Render(circle), r.Name, "paused")
-			} else {
-				d.entry(blue.Render(disc), r.Name, until(r.NextRun, a.now))
-			}
 		}
 	case statLog:
 		d.text(bold, "Server log")

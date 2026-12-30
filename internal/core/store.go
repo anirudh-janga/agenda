@@ -1,6 +1,6 @@
 // Package core holds agenda's rules and its database. Everything else (the MCP
-// server, the scheduler, the TUI) goes through a Store, so the same rules apply
-// however a change arrives. It is the only package that contains SQL.
+// server, the TUI) goes through a Store, so the same rules apply however a
+// change arrives. It is the only package that contains SQL.
 package core
 
 import (

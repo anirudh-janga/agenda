@@ -171,12 +171,10 @@ func (l *Launcher) start(ctx context.Context, r Request, target Target, name str
 
 func prompt(w *core.Window, target Target, extra string) string {
 	work := `2. Carry the story all the way to done: work through its tasks, keep them current, and record real evidence for every check.
-3. Before you finish each turn, call check_inbox, act on what is there and ack it.
 Work on this story only, and stop when it is done.`
 	if target.taskID != 0 {
 		work = fmt.Sprintf(`2. Do only task %[1]d of the story. Use update_tasks to set it to doing before you start, and to done with a note on the result. Leave the other tasks and the checks alone.
-3. Before you finish each turn, call check_inbox, act on what is there and ack it.
-4. When task %[1]d is done, call release_story with what you did as the reason, so that others can go on with the story. Then stop.
+3. When task %[1]d is done, call release_story with what you did as the reason, so that others can go on with the story. Then stop.
 Work on this task only, even if a skill says to finish the story.`, target.taskID)
 	}
 	p := fmt.Sprintf(`You are %[1]s, an agent working through agenda. Story %[2]d is already claimed for you.

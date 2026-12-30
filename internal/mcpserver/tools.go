@@ -6,15 +6,11 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
-	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/anirudh-janga/agenda/internal/core"
 )
-
-// maxWait stays under the 60 second limit many clients put on a tool call.
-const maxWait = 50 * time.Second
 
 // caller is embedded in every tool's input.
 type caller struct {
@@ -59,8 +55,7 @@ func add[In interface{ name() string }](s *mcp.Server, store *core.Store, log *s
 func addTools(s *mcp.Server, o Options) {
 	addPlanTools(s, o.Store, o.Log)
 	addWorkTools(s, o.Store, o.Log)
-	addMessageTools(s, o.Store, o.Log)
-	addRoutineTools(s, o.Store, o.Log, o.Timezone)
+	addAgentTools(s, o.Store, o.Log)
 }
 
 // outline is a plan without the long texts, to save the reader's context.
@@ -419,8 +414,7 @@ func addWorkTools(s *mcp.Server, store *core.Store, log *slog.Logger) {
 			b, err := store.ClaimNext(ctx, agent, in.PlanID)
 			var none *core.NoWorkError
 			if errors.As(err, &none) {
-				return map[string]any{"story": nil, "reason": none.Reason,
-					"next_step": "Call check_inbox with wait_seconds, then try again."}, nil
+				return map[string]any{"story": nil, "reason": none.Reason}, nil
 			}
 			return b, err
 		})
@@ -440,7 +434,7 @@ func addWorkTools(s *mcp.Server, store *core.Store, log *slog.Logger) {
 			return progress(store.CompleteStory(ctx, agent, in.StoryID, in.Summary))
 		})
 	add(s, store, log, false, "block_story",
-		"Say you cannot go on and what you need. The person sees it on the story and the planner gets a message. You are free to claim another story.",
+		"Say you cannot go on and what you need. The person sees it on the story. You are free to claim another story.",
 		func(ctx context.Context, agent string, in reasonIn) (any, error) {
 			return progress(store.BlockStory(ctx, agent, in.StoryID, in.Reason))
 		})
@@ -489,127 +483,12 @@ func ok(err error) (any, error) {
 	return map[string]any{"ok": err == nil}, err
 }
 
-type sendIn struct {
-	caller
-	core.NewMessage
-}
-
-type inboxIn struct {
-	caller
-	WaitSeconds int `json:"wait_seconds,omitempty" jsonschema:"when nothing is waiting, wait up to this long for a message; at most 50"`
-}
-
-type ackIn struct {
-	caller
-	MessageIDs []int64 `json:"message_ids"`
-	Note       string  `json:"note,omitempty" jsonschema:"what you did about it; the sender can see this"`
-}
-
-type listMessagesIn struct {
-	caller
-	Everyone bool `json:"everyone,omitempty" jsonschema:"true for messages between others too"`
-	Limit    int  `json:"limit,omitempty" jsonschema:"defaults to 20, at most 100"`
-}
-
 type listAgentsIn struct{ caller }
 
-func addMessageTools(s *mcp.Server, store *core.Store, log *slog.Logger) {
-	add(s, store, log, false, "send_message",
-		"Send a message to another agent, to agenda or to 'all' agents, or reply to one. They get it the next time they check their inbox. The person does not get messages: use block_story when you need them.",
-		func(ctx context.Context, agent string, in sendIn) (any, error) {
-			sent, err := store.Send(ctx, agent, in.NewMessage)
-			if err != nil {
-				return nil, err
-			}
-			out := map[string]any{"sent": sent}
-			if to := sent[0].Recipient; len(sent) == 1 && to != core.System {
-				agents, err := store.Agents(ctx)
-				if err != nil {
-					return nil, err
-				}
-				known := []string{}
-				for _, a := range agents {
-					known = append(known, a.Name)
-					if a.Name == to {
-						return out, nil
-					}
-				}
-				out["warning"] = fmt.Sprintf("%s has never connected, so check the name. Known agents: %s", to, strings.Join(known, ", "))
-			}
-			return out, nil
-		})
-	add(s, store, log, false, "check_inbox",
-		"Get your messages. Each one is delivered again on every call until you ack it, so act on it first and then ack.",
-		func(ctx context.Context, agent string, in inboxIn) (any, error) {
-			wait := min(max(time.Duration(in.WaitSeconds)*time.Second, 0), maxWait)
-			list, err := store.Inbox(ctx, agent, wait)
-			return map[string]any{"messages": list}, err
-		})
-	add(s, store, log, false, "ack_messages", "Confirm that you have read and dealt with messages. The sender can see it.",
-		func(ctx context.Context, agent string, in ackIn) (any, error) {
-			return ok(store.Ack(ctx, agent, in.MessageIDs, in.Note))
-		})
-	add(s, store, log, true, "list_messages",
-		"Show the latest messages you sent or received, newest first, and whether they were read and acked.",
-		func(ctx context.Context, agent string, in listMessagesIn) (any, error) {
-			if in.Everyone {
-				agent = ""
-			}
-			if in.Limit <= 0 {
-				in.Limit = 20
-			}
-			list, err := store.Messages(ctx, agent, min(in.Limit, 100))
-			return map[string]any{"messages": list}, err
-		})
+func addAgentTools(s *mcp.Server, store *core.Store, log *slog.Logger) {
 	add(s, store, log, true, "list_agents", "Show which agents exist, when they were last seen and what they are working on.",
 		func(ctx context.Context, _ string, _ listAgentsIn) (any, error) {
 			list, err := store.Agents(ctx)
 			return map[string]any{"agents": list}, err
-		})
-}
-
-type createRoutineIn struct {
-	caller
-	core.NewRoutine
-}
-
-type editRoutineIn struct {
-	caller
-	RoutineID int64 `json:"routine_id"`
-	core.RoutineEdit
-}
-
-type routineIn struct {
-	caller
-	RoutineID int64 `json:"routine_id"`
-}
-
-type listRoutinesIn struct{ caller }
-
-func addRoutineTools(s *mcp.Server, store *core.Store, log *slog.Logger, timezone string) {
-	add(s, store, log, false, "create_routine",
-		"Schedule recurring work. Each time it is due, its prompt arrives in the inbox of the agent it is for. A run is skipped while the previous one is not acked, and after downtime a missed routine runs once.",
-		func(ctx context.Context, agent string, in createRoutineIn) (any, error) {
-			if in.Timezone == "" {
-				in.Timezone = timezone
-			}
-			return store.CreateRoutine(ctx, agent, in.NewRoutine)
-		})
-	add(s, store, log, false, "edit_routine", "Change a routine, or pause and resume it.",
-		func(ctx context.Context, _ string, in editRoutineIn) (any, error) {
-			return store.EditRoutine(ctx, in.RoutineID, in.RoutineEdit)
-		})
-	add(s, store, log, false, "delete_routine", "Delete a routine and its run history. To stop it for a while, pause it with edit_routine instead.",
-		func(ctx context.Context, _ string, in routineIn) (any, error) {
-			return ok(store.DeleteRoutine(ctx, in.RoutineID))
-		})
-	add(s, store, log, true, "list_routines", "List routines with their next run and what came of the latest ones.",
-		func(ctx context.Context, _ string, _ listRoutinesIn) (any, error) {
-			list, err := store.Routines(ctx)
-			return map[string]any{"routines": list}, err
-		})
-	add(s, store, log, false, "run_routine", "Run a routine now, in addition to its schedule.",
-		func(ctx context.Context, _ string, in routineIn) (any, error) {
-			return store.RunRoutine(ctx, in.RoutineID)
 		})
 }
