@@ -209,17 +209,21 @@ func spread(left, right string, width int) string {
 	return fit(fit(left, width-ansi.StringWidth(right)-1)+" "+right, width)
 }
 
-// panel draws lines inside a titled border, exactly width by height.
+// panel draws lines inside a border, with an optional title, exactly width by height.
 func panel(title string, lines []string, width, height int, focused bool) string {
 	edge := dim
 	if focused {
 		edge = cyan
 	}
 	inner := max(0, width-2)
-	title = ansi.Truncate(" "+title+" ", max(0, inner-1), "…")
 	var b strings.Builder
-	b.WriteString(edge.Render("╭─") + bold.Render(title) +
-		edge.Render(strings.Repeat("─", max(0, inner-1-ansi.StringWidth(title)))+"╮"))
+	if title == "" {
+		b.WriteString(edge.Render("╭" + strings.Repeat("─", inner) + "╮"))
+	} else {
+		title = ansi.Truncate(" "+title+" ", max(0, inner-1), "…")
+		b.WriteString(edge.Render("╭─") + bold.Render(title) +
+			edge.Render(strings.Repeat("─", max(0, inner-1-ansi.StringWidth(title)))+"╮"))
+	}
 	for i := range height - 2 {
 		line := ""
 		if i < len(lines) {

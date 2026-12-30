@@ -607,7 +607,7 @@ func (a *app) list(focused bool) string {
 	if len(l.rows) == 0 {
 		d := doc{width: a.width - 4}
 		d.text(plain, a.screens[a.tab].empty(a))
-		return panel(a.screens[a.tab].name(), pad(d.lines), a.width, height, focused)
+		return panel("", pad(d.lines), a.width, height, focused)
 	}
 
 	tree := slices.ContainsFunc(l.rows, func(r row) bool { return r.branch })
@@ -615,7 +615,7 @@ func (a *app) list(focused bool) string {
 	for i := l.top; i < len(l.rows) && len(lines) < height-2; i++ {
 		lines = append(lines, a.lines(l.rows[i], i == l.cursor, tree, a.width-2)...)
 	}
-	listTitle := fmt.Sprintf("%s %d/%d", a.screens[a.tab].name(), l.cursor+1, len(l.rows))
+	listTitle := fmt.Sprintf("%d/%d", l.cursor+1, len(l.rows))
 	return panel(listTitle, lines, a.width, height, focused)
 }
 
