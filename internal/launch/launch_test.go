@@ -24,6 +24,7 @@ func setup(t *testing.T, stories ...string) fixture {
 	dir := t.TempDir()
 	t.Setenv("FAKE_TMUX", dir)
 	t.Setenv("TMUX", "")
+	t.Setenv("REX_BLOCK", "")
 	store, err := core.Open(t.Context(), filepath.Join(dir, "agenda.db"))
 	if err != nil {
 		t.Fatal(err)

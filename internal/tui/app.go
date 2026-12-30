@@ -40,7 +40,11 @@ type Options struct {
 // Run shows the interface until the user quits.
 func Run(ctx context.Context, o Options) error {
 	a := newApp(ctx, o)
+	a.report = launch.InRex()
 	_, err := tea.NewProgram(a, tea.WithContext(ctx)).Run()
+	if a.report {
+		fmt.Print(clearStatus)
+	}
 	return err
 }
 
@@ -141,6 +145,8 @@ type app struct {
 	data    data
 	loaded  bool
 	err     error
+	report  bool   // tell a Rex terminal how things are
+	told    string // the last status reported
 
 	frame     int  // of everything that moves
 	animating bool // the next frame is on its way
@@ -319,6 +325,12 @@ func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			a.data, a.loaded = msg.data, true
 		}
 		cmd = a.animate()
+		if msg.err == nil {
+			if status := a.status(); a.report && status != a.told {
+				a.told = status
+				cmd = tea.Batch(cmd, tea.Raw(status))
+			}
+		}
 	case frameMsg:
 		a.frame++
 		a.animating = false
@@ -686,7 +698,7 @@ const helpText = `
    L  R  x           add a link; set the repository; remove a link
    s                 start agents on a plan, wave, story or task
 {starts}
-   o                 go to the tmux window of a story
+   o                 go to the window of a story
    z                 zen mode: show only active plans, or all of them
 
  Moving

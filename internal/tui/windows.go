@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"maps"
@@ -114,7 +115,7 @@ func (a *app) startForm(selected string) tea.Cmd {
 		hint = fmt.Sprintf("Opens %d windows; agents separated by commas take turns. %s", len(targets), hint)
 	}
 	const here = "this one"
-	inTmux, own := launch.InTmux(), launch.SessionName(plan.ID)
+	inTmux, own := a.Launch.Terminal() == core.TerminalTmux && launch.InTmux(), launch.SessionName(plan.ID)
 	f := newForm(title, hint,
 		func(fields []string, extra string) tea.Cmd {
 			notice := "Started an agent in a new window"
@@ -158,7 +159,7 @@ func (a *app) showWindow(selected string) tea.Cmd {
 	w := a.window(st.ID)
 	return func() tea.Msg {
 		if a.Launch == nil {
-			return doneMsg{err: errors.New("tmux is not set up")}
+			return doneMsg{err: errors.New("launching agents is not set up")}
 		}
 		attach, err := a.Launch.Show(a.ctx, w)
 		if err == nil && attach != nil {
@@ -166,4 +167,53 @@ func (a *app) showWindow(selected string) tea.Cmd {
 		}
 		return doneMsg{"Went to the window of " + w.Agent, err}
 	}
+}
+
+const clearStatus = "\x1b]7501;state=clear\x1b\\"
+
+// status tells a Rex terminal how the plans are doing, with the Program Status
+// Protocol: https://www.superlogical.com/rex/docs/build/program-status
+func (a *app) status() string {
+	report := func(state, msg string) string {
+		return fmt.Sprintf("\x1b]7501;state=%s:app=agenda:msg=%s\x1b\\", state,
+			base64.StdEncoding.EncodeToString([]byte(msg)))
+	}
+	running, closed, total := 0, 0, 0
+	var blocked []string
+	for _, p := range a.data.plans {
+		if p.Status != core.PlanActive {
+			continue
+		}
+		c, t := p.Progress()
+		closed, total = closed+c, total+t
+		for _, w := range p.Waves {
+			for _, st := range w.Stories {
+				switch st.Status {
+				case core.StoryBlocked:
+					blocked = append(blocked, st.Title)
+				case core.StoryInProgress, core.StoryVerifying:
+					running++
+				}
+			}
+		}
+	}
+	switch n := a.waiting(); {
+	case len(blocked) == 1:
+		return report("blocked:kind=question", "Blocked: "+shortStatus(blocked[0]))
+	case len(blocked) > 1:
+		return report("blocked:kind=question", fmt.Sprintf("%s blocked", count(len(blocked), "story")))
+	case n > 0:
+		return report("blocked:kind=question", count(n, "item")+" waiting for you")
+	case running > 0:
+		return report(fmt.Sprintf("working:progress=%d", closed*100/total), count(running, "story")+" in progress")
+	}
+	return report("idle", "Nothing in progress")
+}
+
+// shortStatus keeps a status well under the protocol's limit of 2048 bytes.
+func shortStatus(s string) string {
+	if r := []rune(oneLine(s)); len(r) > 80 {
+		return string(r[:79]) + "…"
+	}
+	return oneLine(s)
 }
